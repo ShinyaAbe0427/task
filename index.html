@@ -288,6 +288,21 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .ptag:hover{text-decoration:underline}
 .ptag span{margin-left:auto;color:#64748b;flex:none}
 .chip.stall{background:#fef3c7;color:#92400e;outline:1px dashed #d97706}
+.fdd{position:relative;display:inline-block}
+.fdd summary{list-style:none;cursor:pointer;border:1px solid var(--line2);background:var(--panel);border-radius:6px;padding:3px 10px;font-size:13px;color:#334155;font-weight:600;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.fdd summary::-webkit-details-marker{display:none}
+.fdd summary::after{content:' ▾';color:#94a3b8}
+.fdd.on summary{background:var(--accent-soft);border-color:#818cf8;color:#3730a3}
+.fddp{position:absolute;left:0;top:calc(100% + 4px);z-index:40;background:#fff;border:1px solid var(--line2);border-radius:8px;padding:6px;box-shadow:0 8px 24px rgba(15,23,42,.18);min-width:170px;max-height:50vh;overflow:auto}
+.fddp label{display:flex;gap:8px;align-items:center;padding:5px 8px;margin:0;font-size:13px;white-space:nowrap;border-radius:5px;cursor:pointer;font-weight:400}
+.fddp label:hover{background:#f1f5f9}
+.fddp input{width:auto;margin:0}
+.fddp button{width:100%;margin-top:4px;border:0;border-top:1px solid var(--line);background:none;padding:6px;font-size:12px;color:#64748b;cursor:pointer}
+.grp h2[data-act=fold]{cursor:pointer;user-select:none;align-items:center}
+.grp h2 .fo{font-style:normal;color:#94a3b8;width:12px;display:inline-block}
+.grp.fold{margin-bottom:10px}
+.grp h2 .dd{margin:0 0 0 10px;font-weight:400;font-size:12px;color:#64748b;display:inline-flex;gap:4px;align-items:center;cursor:default}
+.grp h2 .dd input{width:58px;padding:1px 4px;font-size:12px}
 .chip.nslot{background:#fff7ed;color:#c2410c;outline:1px dashed #ea580c;cursor:pointer}
 .chip.rpt{background:#ecfeff;color:#0e7490}
 .loadbar{font-size:12px;color:#475569;margin:-4px 0 10px}
@@ -562,8 +577,8 @@ table.est tr[data-x]{cursor:pointer}
   </div>
   <div class="filters">
     <input id="fs" type="search" placeholder="検索（ / キー）" autocomplete="off" title="スペース区切りで AND 検索。12/9 や done:2026-12 で日付検索">
-    <select id="fcat" aria-label="業務カテゴリ"></select>
-    <select id="fpri" aria-label="優先度"><option value="">全優先度</option><option value="urgent">緊急</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select>
+    <details class="fdd" id="fcat"><summary>全カテゴリ</summary><div class="fddp"></div></details>
+    <details class="fdd" id="fpri"><summary>全優先度</summary><div class="fddp"></div></details>
     <button class="tg" id="flate">期限超過</button>
     <button class="tg" id="frem">リマインド</button>
     <button class="tg" id="fstall" title="進行中・待ちのまま、しばらく動いていないチケット">停滞</button>
@@ -642,10 +657,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.17.1';
+var APP_VER='1.18.0';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.18.0','2026-12-12',['優先度とカテゴリの絞り込みをチェック式に変更：複数を同時に選べる（例：緊急と高だけ表示）。何も選ばなければ全部表示','今日画面の「今日やること」「今週」などの見出しを押して折りたためるように（状態は記憶）','今日画面の完了を「過去○日分」で指定できるように（初期値は7日）']],
  ['1.17.1','2026-12-12',['子チケットを作るとき、依頼元を親チケットから引き継ぐように変更（右クリック・ツリー・入力画面で親を選んだとき・JSON 追加・ひな形。子に依頼元が書いてある場合はそちらを優先）']],
  ['1.17.0','2026-12-12',['繰り返しチケットを追加：チケットの「繰り返し」（毎勤務日・毎週・隔週・毎月）を設定すると、完了にしたとき次回分を自動で作成（期日・開始日・作業枠を次回にずらす）','期日が近いのに作業枠がないチケットに「⚠ 枠なし」の印と絞り込みを追加（期日まで3日以内。押すと空き時間を探す）','今週の負荷を表示：予定表の上に、今週の空き時間と、まだ作業枠を置いていない見積の合計を表示。今週期日の分が入りきらないときは赤字で警告','子チケットがすべて完了したとき、親チケットの完了を提案','ひな形を追加（ツールメニュー）：チケットを右クリック →「ひな形として登録」で子チケットごと型を保存し、1クリックでまとめて作成','JSON でのチケット追加が繰り返し（repeat）に対応']],
  ['1.16.1','2026-12-12',['日報の書式を変更：プロジェクトごとに実績を並べ、区切り線の下に次の勤務日の予定（金曜は「月曜日の予定」）。金曜など週の最後の勤務日は来週1週間の予定も出力。会議と課題は初期状態では入れない（チェックで追加）']],
@@ -763,10 +779,11 @@ function load(){
   var j=null; try{j=JSON.parse(localStorage.getItem(KEY));}catch(e){}
   if(!j||typeof j!=='object') j={};
   return {tasks:(Array.isArray(j.tasks)?j.tasks:[]).map(norm).filter(Boolean), deleted:(j.deleted&&typeof j.deleted==='object')?j.deleted:{}, meta:normMeta(j.meta),
+    fold:(j.fold&&typeof j.fold==='object')?j.fold:{}, doneDays:Math.max(1,Math.min(Math.round(+j.doneDays)||7,365)),
     view:VIEWS.indexOf(j.view)>=0?j.view:'today', weekend:!!j.weekend, showDone:!!j.showDone, swim:j.v132?!!j.swim:true, compact:!!j.compact, unplaced:!!j.unplaced, calMode:(j.calMode==='3'||j.calMode==='1')?j.calMode:'week', calW:Math.max(0,Math.min(+j.calW||0,400)), calH:Math.max(32,Math.min(+j.calH||48,96)), sideW:Math.max(160,Math.min(+j.sideW||270,600)), sideHide:!!j.sideHide, hidePriv:!!j.hidePriv, cfg:normCfg(j.cfg), busyTint:j.busyTint!==false, showOl:j.showOl!==false, lastExport:j.lastExport||null, lastReview:typeof j.lastReview==='string'?j.lastReview:'', syncAt:+j.syncAt||0, loadAt:+j.loadAt||0, delAt:+j.delAt||0};
 }
 var S=load(), weekOff=0, dayOff=0, editing=null, drag=null, calScroll=null, CH={}, IDM={}, UN=[], RE=[], snap='[]', note='', noteT=null, newVer='', rzJust=false;
-var F={q:'',proj:'',cat:'',pri:'',late:false,rem:false,stall:false,nslot:false,done:'',d1:'',d2:''}, G={k:'due',d:1};
+var F={q:'',proj:'',cat:[],pri:[],late:false,rem:false,stall:false,nslot:false,done:'',d1:'',d2:''}, G={k:'due',d:1};
 var FS=!!(window.showSaveFilePicker&&window.showOpenFilePicker&&window.indexedDB);
 var fh=null, fstate='none', lastMod=0, writing=false, dirty=false, wtimer=null, savedAt='', fmsg='';
 var TYPES=[{description:'タスクデータ (JSON)',accept:{'application/json':['.json']}}];
@@ -846,7 +863,7 @@ function nextWork(ds){var d=pd(ds),i=0; do{d=addD(d,1);i++;}while(S.cfg.days.ind
 function touchMeta(){S.meta.upd=Date.now();}
 function payload(){return {app:'taskkanri',version:3,saved:new Date().toISOString(),tasks:S.tasks,deleted:S.deleted,meta:S.meta};}
 function saveUI(){
-  var o={v132:true,view:S.view,weekend:S.weekend,showDone:S.showDone,swim:S.swim,compact:S.compact,unplaced:S.unplaced,lastReview:S.lastReview,calMode:S.calMode,calW:S.calW,calH:S.calH,sideW:S.sideW,sideHide:S.sideHide,hidePriv:S.hidePriv,cfg:S.cfg,busyTint:S.busyTint,showOl:S.showOl,lastExport:S.lastExport,syncAt:S.syncAt,loadAt:S.loadAt,delAt:S.delAt,
+  var o={v132:true,fold:S.fold,doneDays:S.doneDays,view:S.view,weekend:S.weekend,showDone:S.showDone,swim:S.swim,compact:S.compact,unplaced:S.unplaced,lastReview:S.lastReview,calMode:S.calMode,calW:S.calW,calH:S.calH,sideW:S.sideW,sideHide:S.sideHide,hidePriv:S.hidePriv,cfg:S.cfg,busyTint:S.busyTint,showOl:S.showOl,lastExport:S.lastExport,syncAt:S.syncAt,loadAt:S.loadAt,delAt:S.delAt,
     tasks:fh?[]:S.tasks,deleted:fh?{}:S.deleted,meta:fh?newMeta():S.meta};
   try{localStorage.setItem(KEY,JSON.stringify(o));mem.fail=false;}catch(e){mem.fail=true;}
 }
@@ -1347,8 +1364,8 @@ function vis(t){
     if(!ok) return false;
   }
   if(F.proj&&(F.proj==='__none__'?t.proj:t.proj!==F.proj)) return false;
-  if(F.cat&&t.cat!==F.cat) return false;
-  if(F.pri&&t.pri!==F.pri) return false;
+  if(F.cat.length&&F.cat.indexOf(t.cat||'__none__')<0) return false;
+  if(F.pri.length&&F.pri.indexOf(t.pri)<0) return false;
   if(F.late&&!isLate(t)) return false;
   if(F.rem&&!isRem(t)) return false;
   if(F.stall&&!isStall(t)) return false;
@@ -1431,13 +1448,15 @@ function vToday(){
   g.done.sort(function(a,b){return (b.doneAt||0)-(a.doneAt||0);});
   var ol=S.showOl?icsOn(td):[], h0=rvBar()+((!S.showOl&&ICS.ev.length)?'<div class="ollist off"><b>📅 Outlook の予定は非表示中</b><button class="btn" data-act="oltog">表示する</button></div>':ol.length?'<div class="ollist"><b>📅 今日の Outlook 予定（'+ol.length+'）</b><button class="btn" data-act="oltog" style="float:right">隠す</button>'+ol.map(function(o){
     return '<div data-ol="'+o.k+'" style="cursor:pointer"><time>'+(o.all?'終日':toHM(o.s)+'–'+toHM(Math.min(o.e,1439)))+'</time>'+(o.free?'<i class="fr">'+(o.tent?'仮':'空き')+'</i>':'')+esc(o.sum)+(o.loc?'<span>'+esc(o.loc)+'</span>':'')+'</div>';}).join('')+'</div>':'');
-  var defs=[['late','期限切れ・持ち越し'],['today','今日やること'],['week','今週'],['later','来週以降'],['none','日付なし'],['done',F.done?'完了':'完了（最近20件）']];
+  var dfrom=ymd(addD(new Date(),1-S.doneDays));
+  var defs=[['late','期限切れ・持ち越し'],['today','今日やること'],['week','今週'],['later','来週以降'],['none','日付なし'],['done','完了']];
   var h=h0;
   defs.forEach(function(d){
-    var a=g[d[0]]; if(d[0]!=='done') a.sort(cmp); else if(!F.done) a=a.slice(0,20);
-    if(!a.length&&d[0]!=='today') return;
-    h+='<section class="grp '+d[0]+'"><h2>'+d[1]+'<span class="n">'+a.length+'</span></h2>'+
-       (a.length?'<ul>'+a.map(row).join('')+'</ul>':'<div class="empty">今日の予定・期限のタスクはありません。上の入力欄で「今日」を選んで追加できます。</div>')+'</section>';
+    var a=g[d[0]], k=d[0], fo=!!S.fold[k]; if(k!=='done') a.sort(cmp); else if(!F.done) a=a.filter(function(t){return doneDay(t)>=dfrom;});
+    if(!a.length&&k!=='today'&&k!=='done') return;
+    h+='<section class="grp '+k+(fo?' fold':'')+'"><h2 data-act="fold" data-g="'+k+'" title="押すと折りたたむ／開く"><i class="fo">'+(fo?'▸':'▾')+'</i>'+d[1]+'<span class="n">'+a.length+'</span>'+
+       (k==='done'?(F.done?'<span class="n">（完了日の絞り込み中）</span>':'<label class="dd" title="今日を含めて、過去何日分の完了を表示するか">過去 <input type="number" id="ddays" min="1" max="365" value="'+S.doneDays+'"> 日分</label>'):'')+'</h2>'+
+       (fo?'':(a.length?'<ul>'+a.map(row).join('')+'</ul>':(k==='done'?'<div class="empty">この期間に完了したチケットはありません。</div>':'<div class="empty">今日の予定・期限のタスクはありません。上の入力欄で「今日」を選んで追加できます。</div>')))+'</section>';
   });
   return h;
 }
@@ -1640,7 +1659,10 @@ function render(){
   }
   $('ptabs').innerHTML=ptab('','すべて','',openT)+ptab('__none__','未分類','#94a3b8',openT.filter(function(t){return !t.proj;}))+
     pl.map(function(n){return ptab(n,projLabel(n),projColor(n),openT.filter(function(t){return t.proj===n;}));}).join('')+'<button class="mng" data-pm="1">⚙ プロジェクト管理</button>';
-  F.cat=setOpts('fcat','全カテゴリ',union(S.meta.cats,uniq('cat')),F.cat);
+  var fco=union(S.meta.cats,uniq('cat')).map(function(c){return [c,c];}).concat([['__none__','（カテゴリなし）']]);
+  F.cat=F.cat.filter(function(v){return fco.some(function(o){return o[0]===v;});});
+  fdd('fcat','全カテゴリ','カテゴリ',fco,F.cat);
+  fdd('fpri','全優先度','優先度',['urgent','high','mid','low'].map(function(k){return [k,PRI[k]];}),F.pri);
   $('flate').className='tg'+(F.late?' on':''); $('flate').textContent='期限超過 '+S.tasks.filter(isLate).length;
   $('fstall').className='tg'+(F.stall?' on':''); $('fstall').textContent='⏸ 停滞 '+S.tasks.filter(isStall).length;
   $('fnslot').className='tg'+(F.nslot?' on':''); $('fnslot').textContent='⚠ 枠なし '+S.tasks.filter(noSlot).length;
@@ -2193,7 +2215,7 @@ pop.addEventListener('click',function(e){
 document.addEventListener('mousedown',function(e){ if(!pop.hidden&&!pop.contains(e.target)&&!e.target.closest('#mbar')) hidePop(); });
 function setView(v){S.view=v;saveUI();render();}
 function tog(k){S[k]=!S[k];saveUI();render();}
-function clearF(){F={q:'',proj:'',cat:'',pri:'',late:false,rem:false,stall:false,nslot:false,done:'',d1:'',d2:''}; $('fs').value='';$('fpri').value='';$('fdone').value='';$('fd1').value='';$('fd2').value='';render();}
+function clearF(){F={q:'',proj:'',cat:[],pri:[],late:false,rem:false,stall:false,nslot:false,done:'',d1:'',d2:''}; $('fs').value='';$('fdone').value='';$('fd1').value='';$('fd2').value='';render();}
 
 /* ---- 操作 ---- */
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('[data-v]'); if(b) setView(b.getAttribute('data-v'));});
@@ -2214,8 +2236,18 @@ $('qn').addEventListener('click',function(){
 });
 $('fs').addEventListener('input',function(){F.q=this.value.trim();render();});
 $('ptabs').addEventListener('click',function(e){var b=e.target.closest('button'); if(!b) return; if(b.getAttribute('data-pm')){projMgr();return;} F.proj=b.getAttribute('data-p'); render();});
-$('fcat').addEventListener('change',function(){F.cat=this.value;render();});
-$('fpri').addEventListener('change',function(){F.pri=this.value;render();});
+/* チェック式の絞り込み（複数選べる。何も選ばなければ全部表示）*/
+function fdd(id,all,cap,opts,sel){
+  var el=$(id), lab=opts.filter(function(o){return sel.indexOf(o[0])>=0;}).map(function(o){return o[1];});
+  el.className='fdd'+(sel.length?' on':''); el.querySelector('summary').textContent=sel.length?cap+'：'+lab.join('・'):all;
+  el.querySelector('.fddp').innerHTML=opts.map(function(o){return '<label><input type="checkbox" value="'+esc(o[0])+'"'+(sel.indexOf(o[0])>=0?' checked':'')+'>'+esc(o[1])+'</label>';}).join('')+'<button type="button" data-clr="1">すべて表示（選択を外す）</button>';
+}
+['fcat','fpri'].forEach(function(id){
+  var k=id==='fcat'?'cat':'pri';
+  $(id).addEventListener('change',function(){F[k]=[].map.call(this.querySelectorAll('input:checked'),function(i){return i.value;});render();});
+  $(id).addEventListener('click',function(e){ if(e.target.getAttribute('data-clr')){F[k]=[];this.open=false;render();} });
+});
+document.addEventListener('mousedown',function(e){[].forEach.call(document.querySelectorAll('details.fdd[open]'),function(d){ if(!d.contains(e.target)) d.open=false; });});
 $('fdone').addEventListener('change',function(){F.done=this.value;render();});
 $('fd1').addEventListener('change',function(){F.d1=this.value;render();});
 $('fd2').addEventListener('change',function(){F.d2=this.value;render();});
@@ -2243,6 +2275,7 @@ main.addEventListener('click',function(e){
   if(act==='review'){rvStart();return;}
   if(act==='daily'){daily();return;}
   if(act==='oltog'){S.showOl=!S.showOl;saveUI();render();return;}
+  if(act==='fold'){ if(e.target.closest('.dd')) return; var fg=a.getAttribute('data-g'); S.fold[fg]=!S.fold[fg]; saveUI(); render(); return;}
   if(act==='sidetog'){S.sideHide=!S.sideHide;saveUI();render();return;}
   if(act==='dprev'){dayOff--;render();return;}
   if(act==='dnext'){dayOff++;render();return;}
@@ -2285,6 +2318,7 @@ main.addEventListener('mousedown',function(e){
   document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
 });
 main.addEventListener('change',function(e){
+  if(e.target.id==='ddays'){S.doneDays=Math.max(1,Math.min(Math.round(+e.target.value)||7,365)); saveUI(); render(); return;}
   if(e.target.id==='cw'){saveUI();return;}
   if(e.target.id==='ch'){var cm0=$('calmain'), r0=cm0?cm0.scrollTop/H:0; S.calH=+e.target.value; H=S.calH; saveUI(); calScroll=null; render(); cm0=$('calmain'); if(cm0){cm0.scrollTop=r0*H;calScroll=cm0.scrollTop;} return;}
   if(e.target.id==='wk'){S.weekend=e.target.checked;saveUI();render();}
