@@ -307,6 +307,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .lane.fold{margin-bottom:8px}
 .lane h3 .fc{margin-left:auto;font-size:12px}
 .lanebar{display:flex;gap:6px;margin:0 0 10px}
+.lanenew{display:flex;gap:8px;margin:4px 0 24px;max-width:520px}
+.lanenew input{flex:1}
 .lanebar .btn{padding:2px 10px;font-size:12px}
 .sgrp h3{font-size:12px;font-weight:700;color:#334155;margin:10px 2px 5px;padding-left:6px;border-left:3px solid #94a3b8;cursor:pointer;user-select:none;display:flex;gap:5px;align-items:center}
 .sgrp h3 i{font-style:normal;color:#94a3b8;width:10px}
@@ -684,10 +686,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.19.2';
+var APP_VER='1.19.3';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.19.3','2026-12-12',['ボードの一番下にプロジェクトの追加欄を追加：名前を入力して Enter または「＋ プロジェクトを追加」で、空のプロジェクトの段ができる']],
  ['1.19.2','2026-12-12',['ボードをプロジェクトごとに折りたためるように：プロジェクト名の帯を押すとたたむ／開く（たたんだ状態では状態別の件数を表示、状態は記憶）。「すべてたたむ／すべて開く」ボタンを追加']],
  ['1.19.1','2026-12-12',['今日画面と予定表の左の一覧で親子関係を表示：同じ欄にいる子チケットは親のすぐ下に字下げ、親が別の欄にいる子には「親：…」の札（押すと親を開く）']],
  ['1.19.0','2026-12-12',['予定表の左の一覧を、今日画面と同じ欄分け（期限切れ・持ち越し／今日やること／今週／来週以降／日付なし）に変更。見出しを押すと折りたためる','左の一覧のカードを簡易表示に（タイトルと期日・見積・枠なしの印だけ）。作業枠を置いてあるチケットは薄く表示']],
@@ -1541,7 +1544,16 @@ function vBoard(){
       (fo?'<span class="fc">未着手 '+cn.todo+'・進行中 '+cn.doing+'・待ち '+cn.wait+'</span>':'')+'</h3>'+(fo?'':boardCols(sub,n,true))+'</section>';
   });
   if(nl>1) h='<div class="lanebar"><button class="btn" data-act="foldall" data-v="1">すべてたたむ</button><button class="btn" data-act="foldall" data-v="0">すべて開く</button></div>'+h;
-  return h||'<div class="empty">表示するタスクがありません。</div>';
+  return (h||'<div class="empty">表示するタスクがありません。</div>')+'<div class="lanenew"><input id="npj" maxlength="60" placeholder="新しいプロジェクト名を入力" autocomplete="off"><button class="btn" data-act="addproj">＋ プロジェクトを追加</button></div>';
+}
+function addProj(){
+  var el=$('npj'), n=el?el.value.trim().slice(0,60):''; if(!usable()) return;
+  if(!n){flash('プロジェクト名を入力してください'); if(el) el.focus(); return;}
+  if(S.meta.projects[n]||projects().indexOf(n)>=0){flash('同じ名前のプロジェクトがすでにあります');return;}
+  S.meta.projects[n]={color:Object.keys(S.meta.projects).length%PC.length,code:''}; S.fold['p_'+n]=false; touchMeta();
+  if(F.proj) F.proj='';
+  save(); saveUI(); render(); flash('プロジェクト「'+n+'」を作りました。色や略称は「プロジェクト管理」で変えられます');
+  var ln=[].filter.call(document.querySelectorAll('.lane h3[data-g]'),function(x){return x.getAttribute('data-g')==='p_'+n;})[0]; if(ln) ln.scrollIntoView({block:'center'});
 }
 
 /* ---- 予定表 ---- */
@@ -2346,6 +2358,7 @@ main.addEventListener('click',function(e){
   if(act==='review'){rvStart();return;}
   if(act==='daily'){daily();return;}
   if(act==='oltog'){S.showOl=!S.showOl;saveUI();render();return;}
+  if(act==='addproj'){addProj();return;}
   if(act==='foldall'){ var fv=a.getAttribute('data-v')==='1'; [].forEach.call(document.querySelectorAll('.lane h3[data-g]'),function(x){S.fold[x.getAttribute('data-g')]=fv;}); saveUI(); render(); return;}
   if(act==='fold'){ if(e.target.closest('.dd')) return; var fg=a.getAttribute('data-g'); S.fold[fg]=!S.fold[fg]; saveUI(); render(); return;}
   if(act==='sidetog'){S.sideHide=!S.sideHide;saveUI();render();return;}
@@ -2423,6 +2436,7 @@ main.addEventListener('dragover',function(e){
   if(z!==lastOver){clearOver();z.classList.add('over');lastOver=z;}
 });
 main.addEventListener('dragend',function(){clearOver();drag=null;});
+main.addEventListener('keydown',function(e){ if(e.target.id==='npj'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();addProj();} });
 main.addEventListener('drop',function(e){
   var z=dropT(e); if(!z||!drag) return; e.preventDefault();
   var t=byId(drag.id), kind=z.getAttribute('data-drop'), sl, d=z.getAttribute('data-d'); clearOver();
