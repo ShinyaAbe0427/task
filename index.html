@@ -691,10 +691,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.20.0';
+var APP_VER='1.20.1';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.20.1','2026-12-12',['JIRA 取り込みの重複対策を強化：キーの大文字・小文字の違いを同じ課題として扱う、確認画面を開いている間の二重取り込みを防止、2台の PC で別々に取り込んで同じ課題が2つできた場合は自動で1つにまとめる','アプリで削除した JIRA 課題は、次の取り込みで作り直さないように変更（確認画面から解除できる）']],
  ['1.20.0','2026-12-12',['ボードの完了がたまらないように：完了の列は「過去○日分」だけ表示（今日画面と共通の設定、初期値7日。それより前は件数だけ表示）','「完了の列を隠す」を追加：未着手・進行中・待ちの3列だけにして広く使える']],
  ['1.19.3','2026-12-12',['ボードの一番下にプロジェクトの追加欄を追加：名前を入力して Enter または「＋ プロジェクトを追加」で、空のプロジェクトの段ができる']],
  ['1.19.2','2026-12-12',['ボードをプロジェクトごとに折りたためるように：プロジェクト名の帯を押すとたたむ／開く（たたんだ状態では状態別の件数を表示、状態は記憶）。「すべてたたむ／すべて開く」ボタンを追加']],
@@ -769,12 +770,12 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* ---- データ ---- */
-function newMeta(){return {upd:0,projects:{},cats:[],froms:[],tos:[],seen:[],olDel:[],tpl:[]};}
+function newMeta(){return {upd:0,projects:{},cats:[],froms:[],tos:[],seen:[],olDel:[],jdel:[],tpl:[]};}
 function normMeta(m){
   var o=newMeta(), k; if(!m||typeof m!=='object') return o;
   o.upd=+m.upd||0; o.seq=+m.seq||0;
   if(m.projects&&typeof m.projects==='object') for(k in m.projects) if(k&&k.length<80) o.projects[k]={color:(+((m.projects[k]||{}).color)||0)%PC.length,code:String((m.projects[k]||{}).code||'').slice(0,8)};
-  ['cats','froms','tos','seen','olDel'].forEach(function(n){ if(Array.isArray(m[n])) o[n]=m[n].filter(function(x){return typeof x==='string'&&x;}).slice(-500); });
+  ['cats','froms','tos','seen','olDel','jdel'].forEach(function(n){ if(Array.isArray(m[n])) o[n]=m[n].filter(function(x){return typeof x==='string'&&x;}).slice(-500); });
   if(Array.isArray(m.tpl)) o.tpl=m.tpl.filter(function(x){return x&&typeof x.name==='string'&&x.name&&x.body&&typeof x.body==='object'&&typeof x.body.title==='string'&&JSON.stringify(x.body).length<60000;}).slice(0,50).map(function(x){return {name:x.name.slice(0,120),body:x.body};});
   return o;
 }
@@ -929,6 +930,7 @@ function merge(j){
   S.tasks=S.tasks.filter(function(t){return !(S.deleted[t.id]>=tsOf(t));});
   for(k in S.deleted) if(S.deleted[k]<lim) delete S.deleted[k];
   if(j&&!Array.isArray(j)&&j.meta&&(+j.meta.upd||0)>S.meta.upd) S.meta=normMeta(j.meta);
+  jiraDedupe();
   ensureNo();
   return n;
 }
@@ -1351,7 +1353,8 @@ function desc(id){
   return out;
 }
 function delTask(id){
-  var now=Date.now();
+  var now=Date.now(), dt=byId(id), jk=dt&&dt.jira?dt.jira.toUpperCase():'';
+  if(jk&&S.meta.jdel.indexOf(jk)<0){S.meta.jdel.push(jk); S.meta.jdel=S.meta.jdel.slice(-500); touchMeta();}   /* 次の JIRA 取り込みで作り直さないための控え */
   S.deleted[id]=now; S.delAt=now;
   S.tasks=S.tasks.filter(function(x){return x.id!==id;});
   S.tasks.forEach(function(x){
@@ -2044,38 +2047,65 @@ function jiraParse(txt){
     if(!x||typeof x!=='object'||out.length>=2000) return;
     var f=(x.fields&&typeof x.fields==='object')?x.fields:x;
     function nm(v){ if(v&&typeof v==='object') v=v.displayName||v.name||v.value||v.key||''; return typeof v==='string'?v.trim():(typeof v==='number'?String(v):''); }
-    var key=nm(x.key||x.issueKey||x['キー']||x.id).replace(/[^\w.-]/g,'').slice(0,60), title=nm(f.summary||x.summary||x.title||x['要約']);
+    var key=nm(x.key||x.issueKey||x['キー']||x.id).replace(/[^\w.-]/g,'').slice(0,60).toUpperCase(), title=nm(f.summary||x.summary||x.title||x['要約']);
     if(!key||!title||seen[key]) return; seen[key]=1;
     var due=nm(f.duedate||f.dueDate||x.due||x.duedate||x['期限']).slice(0,10), url=nm(x.url||x.link||x.browseUrl), m=/^(https?:\/\/[^\/]+)\/rest\//.exec(nm(x.self));
     if(!url&&m) url=m[1]+'/browse/'+key;
     out.push({key:key,title:title.slice(0,300),status:jStatus(nm(f.status||x.status||x['ステータス'])),pri:jPri(nm(f.priority||x.priority||x['優先度'])),due:RE_D.test(due)?due:'',
       proj:nm(f.project||x.project||x['プロジェクト']).slice(0,60),cat:nm(f.issuetype||x.type||x.issueType||x['課題タイプ']).slice(0,60),from:nm(f.reporter||x.reporter||x['報告者']).slice(0,120),
-      link:linkOk(url)?url:'',desc:jText(f.description||x.description||''),parent:nm((f.parent&&f.parent.key)||x.parent).replace(/[^\w.-]/g,'').slice(0,60)});
+      link:linkOk(url)?url:'',desc:jText(f.description||x.description||''),parent:nm((f.parent&&f.parent.key)||x.parent).replace(/[^\w.-]/g,'').slice(0,60).toUpperCase()});
   });
   return out;
 }
 /* 取り込むと何が起きるかを先に計算する */
 function jiraPlan(items){
   var by={}, news=[], ups=[], same=0, L={title:'タイトル',status:'状態',pri:'優先度',due:'期日',proj:'プロジェクト',cat:'カテゴリ',from:'依頼元',link:'リンク'};
-  S.tasks.forEach(function(t){if(t.jira) by[t.jira]=t;});
+  var skip=0;
+  S.tasks.forEach(function(t){if(t.jira) by[t.jira.toUpperCase()]=t;});
   items.forEach(function(it){
     var t=by[it.key], ch=[];
-    if(!t){news.push(it);return;}
+    if(!t){ if(S.meta.jdel.indexOf(it.key)>=0){skip++;return;} news.push(it);return;}   /* アプリで削除した課題は作り直さない */
     JF.forEach(function(k){ var prev=t.jsnap?t.jsnap[k]:undefined; if(it[k]!==prev&&it[k]!==t[k]&&(prev!==undefined||it[k])) ch.push([k,L[k],it[k]]); });   /* JIRA 側で変わった項目だけ */
     if(ch.length) ups.push({t:t,it:it,ch:ch}); else {same++; ups.push({t:t,it:it,ch:[]});}
   });
-  return {news:news,ups:ups.filter(function(u){return u.ch.length;}),keep:ups.filter(function(u){return !u.ch.length;}),same:same};
+  return {news:news,ups:ups.filter(function(u){return u.ch.length;}),keep:ups.filter(function(u){return !u.ch.length;}),same:same,skip:skip};
+}
+/* 同じ JIRA キーのチケットが複数あれば1つにまとめる（2台の PC で別々に取り込んだときなど）。最後に更新した方を残し、子・関連・作業枠は引き継ぐ */
+function jiraDedupe(){
+  var g={}, n=0, now=Date.now();
+  S.tasks.forEach(function(t){ if(t.jira){var k=t.jira.toUpperCase(); (g[k]=g[k]||[]).push(t);} });
+  Object.keys(g).forEach(function(k){
+    var a=g[k]; if(a.length<2) return;
+    a.sort(function(x,y){return tsOf(y)-tsOf(x)||x.created-y.created;});
+    var keep=a[0];
+    a.slice(1).forEach(function(d){
+      d.slots.forEach(function(sl){ if(!keep.slots.some(function(x){return x.date===sl.date&&x.start===sl.start;})) keep.slots.push(sl); });
+      S.tasks.forEach(function(x){
+        if(x.parent===d.id&&x.id!==keep.id){x.parent=keep.id;x.upd=now;}
+        var i=x.rel.indexOf(d.id); if(i>=0){x.rel.splice(i,1); if(x.id!==keep.id&&x.rel.indexOf(keep.id)<0) x.rel.push(keep.id); x.upd=now;}
+      });
+      if(keep.parent===d.id) keep.parent='';
+      if(!keep.parent&&d.parent&&d.parent!==keep.id) keep.parent=d.parent;
+      S.deleted[d.id]=now; S.delAt=now; n++;
+    });
+    keep.upd=now;
+    var rm={}; a.slice(1).forEach(function(d){rm[d.id]=1;});
+    S.tasks=S.tasks.filter(function(x){return !rm[x.id];});
+  });
+  return n;
 }
 function jsnapOf(it){var o={};JF.forEach(function(k){o[k]=it[k];});return o;}
 function jiraApply(pl){
-  var now=Date.now(), by={}, made=[];
+  var now=Date.now(), by={}, made=[], has={};
+  S.tasks.forEach(function(t){if(t.jira) has[t.jira.toUpperCase()]=1;});
   pl.news.forEach(function(it){
+    if(has[it.key]) return; has[it.key]=1;   /* 確認画面を開いている間に取り込まれていたら、二重に作らない */
     var t=newTask({title:it.title,jira:it.key,pri:it.pri,due:it.due,proj:it.proj,cat:it.cat,from:it.from,link:it.link,memo:it.desc,jsnap:jsnapOf(it)});
     if(it.status!=='todo'){t.status=it.status; if(it.status==='done') t.doneAt=now;}
     if(it.proj&&!S.meta.projects[it.proj]){S.meta.projects[it.proj]={color:Object.keys(S.meta.projects).length%PC.length,code:''};touchMeta();}
     S.tasks.push(t); made.push([t,it]);
   });
-  S.tasks.forEach(function(t){if(t.jira) by[t.jira]=t;});
+  S.tasks.forEach(function(t){if(t.jira) by[t.jira.toUpperCase()]=t;});
   made.forEach(function(m){ if(m[1].parent&&by[m[1].parent]&&by[m[1].parent]!==m[0]) m[0].parent=by[m[1].parent].id; });
   pl.ups.forEach(function(u){
     u.ch.forEach(function(c){ if(c[0]==='status'){kidMute=true;setStatus(u.t,c[2]);kidMute=false;} else u.t[c[0]]=c[2]; });
@@ -2099,7 +2129,7 @@ function jiraPreview(txt){
   if(!items.length){ if(box) box.innerHTML='<p class="warn">⚠ 課題が見つかりませんでした（key と summary が必要です）。</p>'; return; }
   pl=jiraPlan(items); jiraPlanCur=pl;
   if(!box) return;
-  box.innerHTML='<h3>3. 確認して取り込む</h3><p>読み取った課題 '+items.length+' 件：<b>新規 '+pl.news.length+' 件</b>、<b>更新 '+pl.ups.length+' 件</b>、変更なし '+pl.same+' 件</p>'+
+  box.innerHTML='<h3>3. 確認して取り込む</h3><p>読み取った課題 '+items.length+' 件：<b>新規 '+pl.news.length+' 件</b>、<b>更新 '+pl.ups.length+' 件</b>、変更なし '+pl.same+' 件'+(pl.skip?'、<b>削除済みのため取り込まない '+pl.skip+' 件</b> <button class="btn" data-x="jdelreset" style="padding:1px 8px;font-size:12px">削除の控えを消して取り込めるようにする</button>':'')+'</p>'+
     ((pl.news.length+pl.ups.length)?'<table><thead><tr><th>キー</th><th>タイトル</th><th>内容</th></tr></thead><tbody>'+
       pl.news.slice(0,60).map(function(it){return '<tr><td>'+esc(it.key)+'</td><td style="white-space:normal">'+esc(it.title)+'</td><td><span class="chip s-doing">新規</span> '+ST[it.status]+(it.due?'・〆'+mdS(it.due):'')+'</td></tr>';}).join('')+
       pl.ups.slice(0,60).map(function(u){return '<tr><td>'+esc(u.it.key)+'</td><td style="white-space:normal">'+esc(u.t.title)+'</td><td style="white-space:normal"><span class="chip s-wait">更新</span> '+u.ch.map(function(c){return c[1]+' → '+esc(c[0]==='status'?ST[c[2]]:c[0]==='pri'?PRI[c[2]]:(c[2]||'（空）')).slice(0,60);}).join('、')+'</td></tr>';}).join('')+
@@ -2873,6 +2903,7 @@ $('mdlc').addEventListener('click',function(e){
   }
   if(x==='jcopy'){ if(navigator.clipboard) navigator.clipboard.writeText($('jprompt').value).then(function(){flash('指示文をコピーしました');}); return; }
   if(x==='jparse'){jiraPreview($('jtx').value);return;}
+  if(x==='jdelreset'&&usable()){S.meta.jdel=[]; touchMeta(); save(); jiraPreview($('jtx').value); return;}
   if(x==='jfile'){$('jirafile').click();return;}
   if(x==='jwatch'){jiraWatch();return;}
   if(x==='junwatch'){jiraH=null; if(window.indexedDB) idb('readwrite',function(st){st.delete('jiraHandle');}).catch(function(){}); jiraOpen(); flash('JIRA の自動更新をやめました');return;}
