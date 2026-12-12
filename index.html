@@ -660,10 +660,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.18.1';
+var APP_VER='1.18.2';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.18.2','2026-12-12',['今日画面のドラッグ移動で、作業枠を勝手に外さないように変更：移動先より手前に作業枠があるときは「残す／外す／やめる」を確認。過去の作業枠（実績）には触らない']],
  ['1.18.1','2026-12-12',['今日画面でチケットをドラッグして欄を移せるように：「今日やること」「今週」「来週以降」「日付なし」「完了」へ落とすと、開始日や状態をそれに合わせて変更（Ctrl+Z で戻せる）']],
  ['1.18.0','2026-12-12',['優先度とカテゴリの絞り込みをチェック式に変更：複数を同時に選べる（例：緊急と高だけ表示）。何も選ばなければ全部表示','今日画面の「今日やること」「今週」などの見出しを押して折りたためるように（状態は記憶）','今日画面の完了を「過去○日分」で指定できるように（初期値は7日）']],
  ['1.17.1','2026-12-12',['子チケットを作るとき、依頼元を親チケットから引き継ぐように変更（右クリック・ツリー・入力画面で親を選んだとき・JSON 追加・ひな形。子に依頼元が書いてある場合はそちらを優先）']],
@@ -1922,6 +1923,7 @@ mdl.addEventListener('close',function(){ if(rv&&!rv.pause&&!rv.editing) rv=null;
 $('ask').addEventListener('click',function(e){
   var b=e.target.closest('[data-k]'), ask=$('ask'), id=ask.getAttribute('data-id'), k, t; if(!b) return;
   k=b.getAttribute('data-k'); ask.close();
+  if(k==='gkeep'||k==='grm'||k==='gno'){var gp=grpPend; grpPend=null; t=gp&&byId(gp.id); if(t&&k!=='gno'&&usable()) grpMove(t,gp.g,k==='grm'); return;}
   if(k==='undo'){askQ=[]; undo(); if(rv&&mdl.open){rv=null;mdl.close();} return;}
   if(k==='all'&&usable()){var ks=openKids(id); kidMute=true; ks.forEach(function(x){setStatus(x,'done');}); kidMute=false; commit(); flash('子チケット '+ks.length+' 件も完了にしました（Ctrl+Z で戻せます）');}
   if(k==='par'&&usable()){t=byId(id); if(t){setStatus(t,'done'); commit(); flash('親チケットも完了にしました（Ctrl+Z で戻せます）');}}
@@ -2364,20 +2366,15 @@ main.addEventListener('drop',function(e){
     setStatus(t,z.getAttribute('data-st'));
     if(z.getAttribute('data-lane')&&!byId(t.parent)) t.proj=z.getAttribute('data-proj')||'';
   }else if(kind==='grp'){
-    var gk=z.getAttribute('data-g'), td0=today(), we0=ymd(addD(monday(new Date()),6)), nd0='', msg='';
-    function offToday(){ if(t.date&&t.date<=td0) t.date=''; if(t.remind&&t.remind<=td0) t.remind=''; t.slots=t.slots.filter(function(x){return x.date!==td0;}); }
-    if(gk==='done') setStatus(t,'done');
-    else{
-      if(t.status==='done') setStatus(t,'todo');
-      if(gk==='today'){ t.date=td0; }
-      else if(gk==='week'){ nd0=nextWork(td0); if(nd0>we0) nd0=ymd(addD(new Date(),1)); if(nd0>we0){flash('今週はもう残りの日がありません。「来週以降」へ移してください');drag=null;return;} offToday(); t.date=nd0; t.slots=t.slots.filter(function(x){return x.date>=td0;}); }
-      else if(gk==='later'){ offToday(); t.date=ymd(addD(monday(new Date()),7)); t.slots=t.slots.filter(function(x){return x.date>we0;}); }
-      else if(gk==='none'){ t.date=''; t.remind=''; t.slots=[]; }
-      if(gk!=='today'&&t.due&&t.due<=td0) msg='期日が'+(t.due===td0?'今日':'過ぎている')+'ため、移した後も上の欄に残ります。期日を変える場合はチケットを開いてください';
-      else if(gk==='none'&&t.due) msg='期日（'+md(t.due)+'）があるため、期日の欄に入ります';
-      else if(gk==='later'&&t.due&&t.due<=we0) msg='期日（'+md(t.due)+'）が今週のため、「今週」に残ります';
+    var gk=z.getAttribute('data-g'), hit=grpHit(t,gk); drag=null;
+    if(hit.length){   /* 作業枠は勝手に外さない。どうするか聞く */
+      grpPend={id:t.id,g:gk};
+      $('askc').innerHTML='<h2>作業枠が '+hit.length+' 個あります</h2><p>「'+esc(t.title)+'」には、移動先より手前の日に作業枠が置いてあります。</p><ul>'+hit.map(function(x){return '<li>'+md(x.date)+'　'+x.start+'–'+toHM(toMin(x.start)+x.dur)+'</li>';}).join('')+'</ul>'+
+        '<p>作業枠を残すと、このチケットは作業枠の日の欄に表示されたままになります。</p>'+
+        '<div class="acts"><button class="btn primary" data-k="gkeep">作業枠は残して開始日だけ変える</button><button class="btn" data-k="grm">この作業枠を外して移す</button><button class="btn" data-k="gno">やめる</button></div>';
+      $('ask').setAttribute('data-id',t.id); if(!$('ask').open) $('ask').showModal(); return;
     }
-    t.upd=Date.now(); drag=null; commit(); if(msg) flash(msg); else if(gk!=='done') flash(({today:'今日やることに移しました',week:'今週（'+md(t.date||td0)+'）に移しました',later:'来週（'+md(t.date||td0)+'）に移しました',none:'日付なしに移しました'})[gk]+'（Ctrl+Z で戻せます）'); return;
+    grpMove(t,gk,false); return;
   }else if(kind==='allday'){
     if(sl) t.slots=t.slots.filter(function(s){return s!==sl;});
     t.date=d;
@@ -2391,6 +2388,33 @@ main.addEventListener('drop',function(e){
   }
   t.upd=Date.now(); drag=null; commit();
 });
+/* 今日画面のドラッグ移動。hit＝移動先より手前にある、これからの作業枠（過去の枠は実績なので対象にしない） */
+var grpPend=null;
+function grpHit(t,gk){
+  var td=today(), we=ymd(addD(monday(new Date()),6));
+  if(gk==='week') return t.slots.filter(function(x){return x.date===td;});
+  if(gk==='later') return t.slots.filter(function(x){return x.date>=td&&x.date<=we;});
+  if(gk==='none') return t.slots.filter(function(x){return x.date>=td;});
+  return [];
+}
+function grpMove(t,gk,rm){
+  var td=today(), we=ymd(addD(monday(new Date()),6)), nd='', msg='', hit=grpHit(t,gk);
+  if(gk==='done') setStatus(t,'done');
+  else{
+    if(gk==='week'){ nd=nextWork(td); if(nd>we) nd=ymd(addD(new Date(),1)); if(nd>we){flash('今週はもう残りの日がありません。「来週以降」へ移してください');return;} }
+    if(t.status==='done') setStatus(t,'todo');
+    if(rm&&hit.length) t.slots=t.slots.filter(function(x){return hit.indexOf(x)<0;});
+    if(gk!=='today'&&t.remind&&t.remind<=td) t.remind='';
+    t.date=gk==='today'?td:gk==='week'?nd:gk==='later'?ymd(addD(monday(new Date()),7)):'';
+    if(!rm&&hit.length) msg='開始日を変えました。作業枠は残してあるので、その日の欄にも表示されます';
+    else if(gk!=='today'&&t.due&&t.due<=td) msg='期日が'+(t.due===td?'今日':'過ぎている')+'ため、移した後も上の欄に残ります。期日を変える場合はチケットを開いてください';
+    else if(gk==='none'&&t.due) msg='期日（'+md(t.due)+'）があるため、期日の欄に入ります';
+    else if(gk==='later'&&t.due&&t.due<=we) msg='期日（'+md(t.due)+'）が今週のため、「今週」に残ります';
+    else if(gk==='none'&&t.slots.length) msg='過去の作業枠があるため、「持ち越し」の欄に入ります';
+  }
+  t.upd=Date.now(); commit();
+  if(msg) flash(msg); else if(gk!=='done') flash(({today:'今日やることに移しました',week:'今週（'+md(t.date||td)+'）に移しました',later:'来週（'+md(t.date||td)+'）に移しました',none:'日付なしに移しました'})[gk]+'（Ctrl+Z で戻せます）');
+}
 /* 作業枠の下端をドラッグして伸縮（30分刻み） */
 main.addEventListener('mousedown',function(e){
   if(!e.target.classList.contains('rz')) return;
