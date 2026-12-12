@@ -306,7 +306,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .lane.fold h3{border-radius:10px}
 .lane.fold{margin-bottom:8px}
 .lane h3 .fc{margin-left:auto;font-size:12px}
-.lanebar{display:flex;gap:6px;margin:0 0 10px}
+.lanebar{display:flex;gap:6px 14px;margin:0 0 10px;align-items:center;flex-wrap:wrap}
+.lanebar label{display:flex;gap:4px;align-items:center;font-size:12px;color:#475569;margin:0}
+.lanebar input[type=number]{width:58px;padding:1px 4px;font-size:12px}
+.lanebar input[type=checkbox]{width:auto;margin:0}
+.board.nodone{grid-template-columns:repeat(3,minmax(0,1fr))}
+.col .older{font-size:11px;color:#94a3b8;text-align:center;padding:6px 0 2px}
 .lanenew{display:flex;gap:8px;margin:4px 0 24px;max-width:520px}
 .lanenew input{flex:1}
 .lanebar .btn{padding:2px 10px;font-size:12px}
@@ -686,10 +691,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.19.3';
+var APP_VER='1.20.0';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.20.0','2026-12-12',['ボードの完了がたまらないように：完了の列は「過去○日分」だけ表示（今日画面と共通の設定、初期値7日。それより前は件数だけ表示）','「完了の列を隠す」を追加：未着手・進行中・待ちの3列だけにして広く使える']],
  ['1.19.3','2026-12-12',['ボードの一番下にプロジェクトの追加欄を追加：名前を入力して Enter または「＋ プロジェクトを追加」で、空のプロジェクトの段ができる']],
  ['1.19.2','2026-12-12',['ボードをプロジェクトごとに折りたためるように：プロジェクト名の帯を押すとたたむ／開く（たたんだ状態では状態別の件数を表示、状態は記憶）。「すべてたたむ／すべて開く」ボタンを追加']],
  ['1.19.1','2026-12-12',['今日画面と予定表の左の一覧で親子関係を表示：同じ欄にいる子チケットは親のすぐ下に字下げ、親が別の欄にいる子には「親：…」の札（押すと親を開く）']],
@@ -815,7 +821,7 @@ function load(){
   var j=null; try{j=JSON.parse(localStorage.getItem(KEY));}catch(e){}
   if(!j||typeof j!=='object') j={};
   return {tasks:(Array.isArray(j.tasks)?j.tasks:[]).map(norm).filter(Boolean), deleted:(j.deleted&&typeof j.deleted==='object')?j.deleted:{}, meta:normMeta(j.meta),
-    fold:(j.fold&&typeof j.fold==='object')?j.fold:{}, doneDays:Math.max(1,Math.min(Math.round(+j.doneDays)||7,365)),
+    hideDone:!!j.hideDone, fold:(j.fold&&typeof j.fold==='object')?j.fold:{}, doneDays:Math.max(1,Math.min(Math.round(+j.doneDays)||7,365)),
     view:VIEWS.indexOf(j.view)>=0?j.view:'today', weekend:!!j.weekend, showDone:!!j.showDone, swim:j.v132?!!j.swim:true, compact:!!j.compact, unplaced:!!j.unplaced, calMode:(j.calMode==='3'||j.calMode==='1')?j.calMode:'week', calW:Math.max(0,Math.min(+j.calW||0,400)), calH:Math.max(32,Math.min(+j.calH||48,96)), sideW:Math.max(160,Math.min(+j.sideW||270,600)), sideHide:!!j.sideHide, hidePriv:!!j.hidePriv, cfg:normCfg(j.cfg), busyTint:j.busyTint!==false, showOl:j.showOl!==false, lastExport:j.lastExport||null, lastReview:typeof j.lastReview==='string'?j.lastReview:'', syncAt:+j.syncAt||0, loadAt:+j.loadAt||0, delAt:+j.delAt||0};
 }
 var S=load(), weekOff=0, dayOff=0, editing=null, drag=null, calScroll=null, CH={}, IDM={}, UN=[], RE=[], snap='[]', note='', noteT=null, newVer='', rzJust=false;
@@ -899,7 +905,7 @@ function nextWork(ds){var d=pd(ds),i=0; do{d=addD(d,1);i++;}while(S.cfg.days.ind
 function touchMeta(){S.meta.upd=Date.now();}
 function payload(){return {app:'taskkanri',version:3,saved:new Date().toISOString(),tasks:S.tasks,deleted:S.deleted,meta:S.meta};}
 function saveUI(){
-  var o={v132:true,fold:S.fold,doneDays:S.doneDays,view:S.view,weekend:S.weekend,showDone:S.showDone,swim:S.swim,compact:S.compact,unplaced:S.unplaced,lastReview:S.lastReview,calMode:S.calMode,calW:S.calW,calH:S.calH,sideW:S.sideW,sideHide:S.sideHide,hidePriv:S.hidePriv,cfg:S.cfg,busyTint:S.busyTint,showOl:S.showOl,lastExport:S.lastExport,syncAt:S.syncAt,loadAt:S.loadAt,delAt:S.delAt,
+  var o={v132:true,hideDone:S.hideDone,fold:S.fold,doneDays:S.doneDays,view:S.view,weekend:S.weekend,showDone:S.showDone,swim:S.swim,compact:S.compact,unplaced:S.unplaced,lastReview:S.lastReview,calMode:S.calMode,calW:S.calW,calH:S.calH,sideW:S.sideW,sideHide:S.sideHide,hidePriv:S.hidePriv,cfg:S.cfg,busyTint:S.busyTint,showOl:S.showOl,lastExport:S.lastExport,syncAt:S.syncAt,loadAt:S.loadAt,delAt:S.delAt,
     tasks:fh?[]:S.tasks,deleted:fh?{}:S.deleted,meta:fh?newMeta():S.meta};
   try{localStorage.setItem(KEY,JSON.stringify(o));mem.fail=false;}catch(e){mem.fail=true;}
 }
@@ -1523,18 +1529,24 @@ function vToday(){
 
 /* ---- ボード ---- */
 function boardCols(list,proj,lane){
-  var h='<div class="board">';
+  var h='<div class="board'+(S.hideDone?' nodone':'')+'">', dfrom=ymd(addD(new Date(),1-S.doneDays));
   STS.forEach(function(st){
-    var a=list.filter(function(t){return t.status===st;});
-    if(st==='done'){a.sort(function(x,y){return (y.doneAt||0)-(x.doneAt||0);}); if(!F.done) a=a.slice(0,lane?10:30);} else a.sort(cmp);
+    var a=list.filter(function(t){return t.status===st;}), older=0;
+    if(st==='done'&&S.hideDone) return;
+    if(st==='done'){a.sort(function(x,y){return (y.doneAt||0)-(x.doneAt||0);}); if(!F.done){older=a.length; a=a.filter(function(t){return doneDay(t)>=dfrom;}); older-=a.length;}} else a.sort(cmp);
     h+='<section class="col" data-st="'+st+'" data-drop="st"'+(lane?' data-lane="1" data-proj="'+esc(proj)+'"':'')+'><h2>'+ST[st]+'<span>('+a.length+')</span>'+
-      '<button class="plus" data-act="newin" title="ここに追加">＋</button></h2>'+colCards(a)+'</section>';
+      '<button class="plus" data-act="newin" title="ここに追加">＋</button></h2>'+colCards(a)+(older?'<div class="older" title="一覧画面や「完了日で絞る」で見られます">これより前の完了 '+older+' 件は非表示</div>':'')+'</section>';
   });
   return h+'</div>';
 }
+function boardBar(fold){
+  return '<div class="lanebar">'+(fold?'<button class="btn" data-act="foldall" data-v="1">すべてたたむ</button><button class="btn" data-act="foldall" data-v="0">すべて開く</button>':'')+
+    '<label>完了は過去 <input type="number" id="ddays" min="1" max="365" value="'+S.doneDays+'"'+(S.hideDone||F.done?' disabled':'')+'> 日分を表示</label>'+
+    '<label><input type="checkbox" id="hdone"'+(S.hideDone?' checked':'')+'> 完了の列を隠す</label></div>';
+}
 function vBoard(){
   var list=T();
-  if(!S.swim) return boardCols(list,'',false);
+  if(!S.swim) return boardBar(false)+boardCols(list,'',false);
   var names={}, h='', nl=0; list.forEach(function(t){names[t.proj]=1;});
   Object.keys(S.meta.projects).forEach(function(n){ if(!F.proj||F.proj===n) names[n]=1; });
   Object.keys(names).sort(function(a,b){return a===''?1:b===''?-1:a<b?-1:1;}).forEach(function(n){
@@ -1543,8 +1555,8 @@ function vBoard(){
     h+='<section class="lane'+(fo?' fold':'')+'" style="--pc:'+(n?projColor(n):'#94a3b8')+'"><h3 data-act="fold" data-g="p_'+esc(n)+'" title="押すと折りたたむ／開く"><b class="fo">'+(fo?'▸':'▾')+'</b><i></i>'+(n?esc(projLabel(n)):'未分類')+'<span>'+(cn.todo+cn.doing+cn.wait)+' 件</span>'+
       (fo?'<span class="fc">未着手 '+cn.todo+'・進行中 '+cn.doing+'・待ち '+cn.wait+'</span>':'')+'</h3>'+(fo?'':boardCols(sub,n,true))+'</section>';
   });
-  if(nl>1) h='<div class="lanebar"><button class="btn" data-act="foldall" data-v="1">すべてたたむ</button><button class="btn" data-act="foldall" data-v="0">すべて開く</button></div>'+h;
-  return (h||'<div class="empty">表示するタスクがありません。</div>')+'<div class="lanenew"><input id="npj" maxlength="60" placeholder="新しいプロジェクト名を入力" autocomplete="off"><button class="btn" data-act="addproj">＋ プロジェクトを追加</button></div>';
+  h=boardBar(nl>1)+h;
+  return h+'<div class="lanenew"><input id="npj" maxlength="60" placeholder="新しいプロジェクト名を入力" autocomplete="off"><button class="btn" data-act="addproj">＋ プロジェクトを追加</button></div>';
 }
 function addProj(){
   var el=$('npj'), n=el?el.value.trim().slice(0,60):''; if(!usable()) return;
@@ -2403,6 +2415,7 @@ main.addEventListener('mousedown',function(e){
   document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
 });
 main.addEventListener('change',function(e){
+  if(e.target.id==='hdone'){S.hideDone=e.target.checked; saveUI(); render(); return;}
   if(e.target.id==='ddays'){S.doneDays=Math.max(1,Math.min(Math.round(+e.target.value)||7,365)); saveUI(); render(); return;}
   if(e.target.id==='cw'){saveUI();return;}
   if(e.target.id==='ch'){var cm0=$('calmain'), r0=cm0?cm0.scrollTop/H:0; S.calH=+e.target.value; H=S.calH; saveUI(); calScroll=null; render(); cm0=$('calmain'); if(cm0){cm0.scrollTop=r0*H;calScroll=cm0.scrollTop;} return;}
