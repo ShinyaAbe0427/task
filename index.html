@@ -631,8 +631,9 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.16.0';
+var APP_VER='1.16.1';
 var CHANGELOG=[
+ ['1.16.1','2026-12-12',['日報の書式を変更：プロジェクトごとに実績を並べ、区切り線の下に次の勤務日の予定（金曜は「月曜日の予定」）。金曜など週の最後の勤務日は来週1週間の予定も出力。会議と課題は初期状態では入れない（チェックで追加）']],
  ['1.16.0','2026-12-12',['Outlook の予定からチケットを作成：予定を右クリック、または詳細画面から「準備」「議事録」「そのまま」の3種類を作れる（件名・日付・主催者・リンク・本文を自動入力。繰り返しの予定は押した日の日付で作成）','日報を追加（D キー、今日画面の「📝 日報」、ファイルメニュー）：その日の完了・作業、会議、次の勤務日の予定、期限超過・待ち・停滞をまとめてコピーできる','見積と実績の比較を追加（ツールメニュー）：見積と、過ぎた作業枠の合計を並べて表示。カードとチケット画面にも実績を表示し、超過は赤字','子チケットが残っている親を完了にしたとき、「子も完了にする／残す／取り消す」を確認','一覧にない見積時間（45分など）のチケットを開くと見積が消える不具合を修正']],
  ['1.15.0','2026-12-12',['JSON でのチケット追加を強化（「{ } JSON で追加」ボタン、J キー）：次の一手・状態・開始日・リマインド・見積・作業枠・成果物などすべての項目と、子チケット（children）、既存チケットを親に指定（parent）に対応','AI に渡す指示文を用意（コピーして貼り付けるだけ）。1件のときは入力画面で確認してから追加も可能']],
  ['1.14.1','2026-12-12',['ボードで親子関係を表示：同じ列にいる子チケットは親のすぐ下に字下げして並べ、親が別の列にいる子には「親：…」の札（クリックで親を開く）を表示']],
@@ -2451,47 +2452,70 @@ function estOpen(){
     (noEst?'<p style="margin-top:10px">見積が未設定のまま作業枠を置いているチケットが '+noEst+' 件あります。</p>':''),true);
 }
 /* ---- 日報 ---- */
-var rep={d:'',ol:true,fmt:'txt'};
+var rep={d:'',ol:false,iss:false};
+/* 日報：プロジェクトごとに「その日の実績」、区切り線の下に「次の勤務日の予定」。週の最後の勤務日（金曜など）は「来週の予定」も付ける */
 function repText(){
-  var d=rep.d, nd=nextWork(d), mdf=rep.fmt==='md', H2=mdf?'## ':'■ ', B=mdf?'- ':'・', out=[], tot=0;
-  function pj(t){return t.proj?'（'+t.proj+'）':'';}
-  function tm(t,ds){var a=t.slots.filter(function(x){return x.date===ds;}).sort(function(x,y){return x.start<y.start?-1:1;}); return a.map(function(x){return x.start+'–'+toHM(toMin(x.start)+x.dur);}).join('、');}
+  var d=rep.d, nd=nextWork(d), out=[], B='・', tom=ymd(addD(pd(d),1));
   function mins(t,ds){var n=0; t.slots.forEach(function(x){ if(x.date===ds) n+=x.dur; }); return n;}
-  function meet(ds){ if(!rep.ol) return []; return icsOn(ds).filter(function(o){var ev=ICS.ev[o.k]; return !o.all&&!o.free&&!(ev&&ev.priv);}).sort(function(a,b){return a.s-b.s;}).map(function(o){return B+toHM(o.s)+'–'+toHM(Math.min(o.e,1439))+' '+o.sum;}); }
-  function sec(title,lines){out.push(H2+title); if(lines.length) lines.forEach(function(l){out.push(l);}); else out.push(B+'特になし'); out.push('');}
+  function meet(ds){ return icsOn(ds).filter(function(o){var ev=ICS.ev[o.k]; return !o.all&&!o.free&&!(ev&&ev.priv);}).sort(function(a,b){return a.s-b.s;}).map(function(o){return toHM(o.s)+'–'+toHM(Math.min(o.e,1439))+' '+o.sum;}); }
+  /* items=[[チケット,行の文字]] をプロジェクトごとに出す */
+  function groups(items,extra){
+    var by={}, names=[], n=0;
+    items.forEach(function(it){var k=it[0].proj||''; if(!by[k]){by[k]=[];names.push(k);} by[k].push(it[1]);});
+    projects().concat(['']).forEach(function(k){ if(!by[k]) return; out.push('■'+(k||'その他')); by[k].forEach(function(l){out.push(B+l);}); out.push(''); n++; });
+    names.forEach(function(k){ if(k&&projects().indexOf(k)<0){out.push('■'+k); by[k].forEach(function(l){out.push(B+l);}); out.push(''); n++;} });
+    if(extra&&extra.length){out.push('■会議'); extra.forEach(function(l){out.push(B+l);}); out.push(''); n++;}
+    if(!n) out.push('（なし）','');
+  }
+  function onDay(t,ds){return mins(t,ds)>0||t.date===ds||t.due===ds||t.remind===ds;}
   var done=S.tasks.filter(function(t){return doneDay(t)===d;}).sort(function(a,b){return (a.doneAt||0)-(b.doneAt||0);});
   var work=S.tasks.filter(function(t){return doneDay(t)!==d&&(mins(t,d)>0||(t.date===d&&t.status==='doing'));}).sort(cmp);
-  done.concat(work).forEach(function(t){tot+=mins(t,d);});
-  out.push((mdf?'# ':'')+'日報　'+d.replace(/-/g,'/')+'（'+WD[pd(d).getDay()]+'）',''); 
-  sec('本日の実績'+(tot?'（作業枠の合計 '+hS(tot)+'）':''),done.map(function(t){return B+'【完了】'+t.title+pj(t)+(mins(t,d)?' '+hS(mins(t,d)):'')+(t.out?'　成果物：'+t.out.split('\n')[0]:'');})
-    .concat(work.map(function(t){return B+'【'+(t.status==='done'?'完了':t.status==='wait'?'待ち':'継続')+'】'+t.title+pj(t)+(mins(t,d)?' '+hS(mins(t,d)):'')+(t.next&&t.status!=='done'?'　次：'+t.next:'');})));
-  var m1=meet(d); if(m1.length) sec('本日の会議',m1);
-  var nx=S.tasks.filter(function(t){return t.status!=='done'&&(mins(t,nd)>0||t.date===nd||t.due===nd||t.remind===nd);}).sort(cmp);
-  sec('次の勤務日の予定（'+md(nd)+'）',nx.map(function(t){var x=tm(t,nd); return B+(x?x+' ':'')+t.title+pj(t)+(t.due===nd?'　※期日':'');}).concat(meet(nd).map(function(l){return l+'（会議）';})));
-  var open=S.tasks.filter(function(t){return t.status!=='done';}).sort(cmp), iss=[];
-  open.forEach(function(t){
-    if(t.due&&t.due<d) iss.push(B+'【期限超過】'+t.title+pj(t)+'　期日 '+md(t.due));
-    else if(t.status==='wait') iss.push(B+'【待ち】'+t.title+pj(t)+(t.next?'　'+t.next:'')+(t.remind?'（'+md(t.remind)+' に確認）':''));
-    else if(isStall(t)) iss.push(B+'【停滞】'+t.title+pj(t)+'　'+isStall(t)+'日更新なし');
-  });
-  sec('課題・連絡事項',iss);
+  out.push('日報 '+d.replace(/-/g,'/'));
+  groups(done.map(function(t){return [t,t.title+'（完了）'];}).concat(work.map(function(t){return [t,t.title+'（'+(t.status==='done'?'完了':t.status==='wait'?'待ち':'継続')+'）'];})),rep.ol?meet(d):null);
+  out.push('＝＝＝＝＝＝');
+  out.push(nd===tom?'明日の予定':WD[pd(nd).getDay()]+'曜日の予定');
+  groups(S.tasks.filter(function(t){return t.status!=='done'&&onDay(t,nd);}).sort(cmp).map(function(t){return [t,t.title+(t.due===nd?'（期日）':'')];}),rep.ol?meet(nd):null);
+  /* 次の勤務日が来週になるとき（金曜など）は、来週1週間の予定も出す */
+  var mon=monday(pd(d)), nm=addD(mon,7);
+  if(pd(nd).getTime()>=nm.getTime()){
+    var days=[], i, x, items=[];
+    for(i=0;i<7;i++){x=addD(nm,i); if(S.cfg.days.indexOf(x.getDay())>=0) days.push(ymd(x));}
+    if(days.length){
+      out.push('＝＝＝＝＝＝','来週の予定（'+md(days[0])+'〜'+md(days[days.length-1])+'）');
+      S.tasks.filter(function(t){return t.status!=='done';}).sort(cmp).forEach(function(t){
+        var hit=days.filter(function(ds){return mins(t,ds)>0||t.date===ds;}), due=(t.due>=days[0]&&t.due<=ymd(addD(nm,6)))?t.due:'';
+        if(!hit.length&&!due) return;
+        items.push([t,t.title+'（'+(hit.length?hit.map(function(ds){return WD[pd(ds).getDay()];}).join('・'):'')+(due?(hit.length?'、':'')+'期日 '+md(due):'')+'）']);
+      });
+      groups(items,null);
+    }
+  }
+  if(rep.iss){
+    var iss=[];
+    S.tasks.filter(function(t){return t.status!=='done';}).sort(cmp).forEach(function(t){
+      if(t.due&&t.due<d) iss.push(B+'【期限超過】'+t.title+'　期日 '+md(t.due));
+      else if(t.status==='wait') iss.push(B+'【待ち】'+t.title+(t.next?'　'+t.next:''));
+      else if(isStall(t)) iss.push(B+'【停滞】'+t.title+'　'+isStall(t)+'日更新なし');
+    });
+    out.push('＝＝＝＝＝＝','課題・連絡事項'); (iss.length?iss:[B+'特になし']).forEach(function(l){out.push(l);}); out.push('');
+  }
   return out.join('\n').replace(/\n+$/,'\n');
 }
 function daily(keep){
   if(!keep||!rep.d) rep.d=today();
-  modal('<h2>📝 日報</h2><p>チケットの完了・作業枠・期日から下書きを作ります。下の欄は書き足せます。</p>'+
+  modal('<h2>📝 日報</h2><p>プロジェクトごとに、その日の実績と次の勤務日の予定を並べます。金曜など週の最後の勤務日は、来週の予定も付けます。下の欄は書き足せます。</p>'+
     '<div class="reprow"><button class="btn" data-x="repday" data-n="-1" title="前の日">‹</button><input type="date" id="repd" value="'+rep.d+'"><button class="btn" data-x="repday" data-n="1" title="次の日">›</button><button class="btn" data-x="repday" data-n="0">今日</button>'+
     '<label><input type="checkbox" id="repol"'+(rep.ol?' checked':'')+'> 会議（Outlook の予定）を入れる</label>'+
-    '<label>書式<select id="repfmt"><option value="txt"'+(rep.fmt==='txt'?' selected':'')+'>テキスト</option><option value="md"'+(rep.fmt==='md'?' selected':'')+'>Markdown</option></select></label></div>'+
+    '<label><input type="checkbox" id="repiss"'+(rep.iss?' checked':'')+'> 期限超過・待ち・停滞を付ける</label></div>'+
     '<textarea id="reptx" rows="18">'+esc(repText())+'</textarea>'+
-    '<div class="acts"><button class="btn primary" data-x="repcopy">コピー</button><span class="sp"></span><span style="font-size:12px;color:var(--muted)">非公開の予定・空き／仮の予定・終日の予定は入れません</span></div>',true);
+    '<div class="acts"><button class="btn primary" data-x="repcopy">コピー</button><span class="sp"></span><span style="font-size:12px;color:var(--muted)">会議を入れる場合も、非公開・空き／仮・終日の予定は入れません</span></div>',true);
 }
 $('mdlc').addEventListener('click',function(e){var r=e.target.closest('tr[data-x=estedit]'), t=r&&byId(r.getAttribute('data-id')); if(t){mdl.close();openEdit(t);}});
 $('mdlc').addEventListener('change',function(e){
-  var id=e.target.id; if(id!=='repd'&&id!=='repol'&&id!=='repfmt') return;
+  var id=e.target.id; if(id!=='repd'&&id!=='repol'&&id!=='repiss') return;
   if(id==='repd'&&RE_D.test(e.target.value)) rep.d=e.target.value;
   if(id==='repol') rep.ol=e.target.checked;
-  if(id==='repfmt') rep.fmt=e.target.value;
+  if(id==='repiss') rep.iss=e.target.checked;
   daily(true);
 });
 function stats(){
