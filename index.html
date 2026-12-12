@@ -660,10 +660,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.18.2';
+var APP_VER='1.18.3';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.18.3','2026-12-12',['予定表の左の一覧で、開始日が入っているだけのチケットまで薄く表示されていたのを修正：薄くするのは今日以降の作業枠を置いてあるチケットだけに（「左は未配置のみ」も同じ基準に）']],
  ['1.18.2','2026-12-12',['今日画面のドラッグ移動で、作業枠を勝手に外さないように変更：移動先より手前に作業枠があるときは「残す／外す／やめる」を確認。過去の作業枠（実績）には触らない']],
  ['1.18.1','2026-12-12',['今日画面でチケットをドラッグして欄を移せるように：「今日やること」「今週」「来週以降」「日付なし」「完了」へ落とすと、開始日や状態をそれに合わせて変更（Ctrl+Z で戻せる）']],
  ['1.18.0','2026-12-12',['優先度とカテゴリの絞り込みをチェック式に変更：複数を同時に選べる（例：緊急と高だけ表示）。何も選ばなければ全部表示','今日画面の「今日やること」「今週」などの見出しを押して折りたためるように（状態は記憶）','今日画面の完了を「過去○日分」で指定できるように（初期値は7日）']],
@@ -1528,9 +1529,10 @@ function vCal(){
     '<button class="btn" data-act="sidetog" title="左のチケット一覧を出す／隠す">'+(S.sideHide?'◧ 一覧を出す':'◧ 一覧を隠す')+'</button>'+
     '<label><input type="checkbox" id="up" '+(S.unplaced?'checked':'')+'> 左は未配置のみ</label>'+
     (mode==='week'?'<label><input type="checkbox" id="wk" '+(S.weekend?'checked':'')+'> 土日も表示</label>':'')+'</div>'+loadBar();
-  var pal=list.filter(function(t){return t.status!=='done'&&!(S.unplaced&&(t.slots.length||t.date));}).sort(cmp);
-  h+='<div class="cal"'+(mob?'':' style="grid-template-columns:'+(S.sideHide?'minmax(0,1fr)':S.sideW+'px 8px minmax(0,1fr)')+'"')+'>'+(S.sideHide&&!mob?'':'<aside class="side" data-drop="unsched"><h2>チケット（'+pal.length+'）</h2><p>右の時間割へドラッグすると作業枠を置けます。同じチケットを何度でも置けます。枠をここへ戻すと解除。</p>'+
-    pal.map(function(t){return card(t,(t.slots.length||t.date)?' placed':'');}).join('')+'</aside>'+(mob?'':'<div class="split" title="ドラッグで幅を変える"></div>'));
+  function placed(t){return t.slots.some(function(x){return x.date>=td;});}   /* 今日以降の作業枠があるものだけ「配置済み」 */
+  var pal=list.filter(function(t){return t.status!=='done'&&!(S.unplaced&&placed(t));}).sort(cmp);
+  h+='<div class="cal"'+(mob?'':' style="grid-template-columns:'+(S.sideHide?'minmax(0,1fr)':S.sideW+'px 8px minmax(0,1fr)')+'"')+'>'+(S.sideHide&&!mob?'':'<aside class="side" data-drop="unsched"><h2>チケット（'+pal.length+'）</h2><p>右の時間割へドラッグすると作業枠を置けます。同じチケットを何度でも置けます。枠をここへ戻すと解除。薄い色は、今日以降の作業枠をすでに置いてあるチケットです。</p>'+
+    pal.map(function(t){return card(t,placed(t)?' placed':'');}).join('')+'</aside>'+(mob?'':'<div class="split" title="ドラッグで幅を変える"></div>'));
   h+='<div class="calmain" id="calmain">';
   h+='<div class="crow chead" style="'+gc+'"><div></div>'+days.map(function(d){return '<div class="'+(d===td?'isToday':'')+'">'+md(d)+'</div>';}).join('')+'</div>';
   h+='<div class="crow allday" style="'+gc+'"><div class="gut" style="padding-top:8px">終日/〆</div>'+days.map(function(d){
