@@ -301,6 +301,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .grp h2[data-act=fold]{cursor:pointer;user-select:none;align-items:center}
 .grp h2 .fo{font-style:normal;color:#94a3b8;width:12px;display:inline-block}
 .grp.fold{margin-bottom:10px}
+.grp.over{outline:2px dashed #6366f1;outline-offset:4px;border-radius:6px}
+.grp .empty.slim{padding:4px 0 0 20px;font-size:12px;color:#94a3b8}
+.row[draggable]{cursor:grab}
 .grp h2 .dd{margin:0 0 0 10px;font-weight:400;font-size:12px;color:#64748b;display:inline-flex;gap:4px;align-items:center;cursor:default}
 .grp h2 .dd input{width:58px;padding:1px 4px;font-size:12px}
 .chip.nslot{background:#fff7ed;color:#c2410c;outline:1px dashed #ea580c;cursor:pointer}
@@ -657,10 +660,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.18.0';
+var APP_VER='1.18.1';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.18.1','2026-12-12',['今日画面でチケットをドラッグして欄を移せるように：「今日やること」「今週」「来週以降」「日付なし」「完了」へ落とすと、開始日や状態をそれに合わせて変更（Ctrl+Z で戻せる）']],
  ['1.18.0','2026-12-12',['優先度とカテゴリの絞り込みをチェック式に変更：複数を同時に選べる（例：緊急と高だけ表示）。何も選ばなければ全部表示','今日画面の「今日やること」「今週」などの見出しを押して折りたためるように（状態は記憶）','今日画面の完了を「過去○日分」で指定できるように（初期値は7日）']],
  ['1.17.1','2026-12-12',['子チケットを作るとき、依頼元を親チケットから引き継ぐように変更（右クリック・ツリー・入力画面で親を選んだとき・JSON 追加・ひな形。子に依頼元が書いてある場合はそちらを優先）']],
  ['1.17.0','2026-12-12',['繰り返しチケットを追加：チケットの「繰り返し」（毎勤務日・毎週・隔週・毎月）を設定すると、完了にしたとき次回分を自動で作成（期日・開始日・作業枠を次回にずらす）','期日が近いのに作業枠がないチケットに「⚠ 枠なし」の印と絞り込みを追加（期日まで3日以内。押すと空き時間を探す）','今週の負荷を表示：予定表の上に、今週の空き時間と、まだ作業枠を置いていない見積の合計を表示。今週期日の分が入りきらないときは赤字で警告','子チケットがすべて完了したとき、親チケットの完了を提案','ひな形を追加（ツールメニュー）：チケットを右クリック →「ひな形として登録」で子チケットごと型を保存し、1クリックでまとめて作成','JSON でのチケット追加が繰り返し（repeat）に対応']],
@@ -1399,7 +1403,7 @@ function meta(t,noSt){
   return h;
 }
 function rowDiv(t,tree){
-  return '<div class="row '+t.status+' p-'+t.pri+(isRem(t)?' rem':'')+'" data-id="'+t.id+'">'+
+  return '<div class="row '+t.status+' p-'+t.pri+(isRem(t)?' rem':'')+'" draggable="true" data-id="'+t.id+'">'+
     '<button class="chk" data-act="toggle" aria-label="完了にする">'+(t.status==='done'?'✓':'')+'</button>'+
     '<div class="rmain" data-act="edit"><div class="rt"><span class="tid">'+idStr(t)+'</span>'+esc(t.title)+'</div>'+
     (t.next&&t.status!=='done'?'<div class="rn">次の一手：'+esc(t.next)+'</div>':'')+'</div>'+
@@ -1453,10 +1457,10 @@ function vToday(){
   var h=h0;
   defs.forEach(function(d){
     var a=g[d[0]], k=d[0], fo=!!S.fold[k]; if(k!=='done') a.sort(cmp); else if(!F.done) a=a.filter(function(t){return doneDay(t)>=dfrom;});
-    if(!a.length&&k!=='today'&&k!=='done') return;
-    h+='<section class="grp '+k+(fo?' fold':'')+'"><h2 data-act="fold" data-g="'+k+'" title="押すと折りたたむ／開く"><i class="fo">'+(fo?'▸':'▾')+'</i>'+d[1]+'<span class="n">'+a.length+'</span>'+
+    if(!a.length&&k==='late') return;
+    h+='<section class="grp '+k+(fo?' fold':'')+'"'+(k==='late'?'':' data-drop="grp" data-g="'+k+'"')+'><h2 data-act="fold" data-g="'+k+'" title="押すと折りたたむ／開く"><i class="fo">'+(fo?'▸':'▾')+'</i>'+d[1]+'<span class="n">'+a.length+'</span>'+
        (k==='done'?(F.done?'<span class="n">（完了日の絞り込み中）</span>':'<label class="dd" title="今日を含めて、過去何日分の完了を表示するか">過去 <input type="number" id="ddays" min="1" max="365" value="'+S.doneDays+'"> 日分</label>'):'')+'</h2>'+
-       (fo?'':(a.length?'<ul>'+a.map(row).join('')+'</ul>':(k==='done'?'<div class="empty">この期間に完了したチケットはありません。</div>':'<div class="empty">今日の予定・期限のタスクはありません。上の入力欄で「今日」を選んで追加できます。</div>')))+'</section>';
+       (fo?'':(a.length?'<ul>'+a.map(row).join('')+'</ul>':(k==='done'?'<div class="empty">この期間に完了したチケットはありません。</div>':k!=='today'?'<div class="empty slim">（なし。ここへドラッグで移せます）</div>':'<div class="empty">今日の予定・期限のタスクはありません。上の入力欄で「今日」を選んで追加できます。</div>')))+'</section>';
   });
   return h;
 }
@@ -2359,6 +2363,21 @@ main.addEventListener('drop',function(e){
   if(kind==='st'){
     setStatus(t,z.getAttribute('data-st'));
     if(z.getAttribute('data-lane')&&!byId(t.parent)) t.proj=z.getAttribute('data-proj')||'';
+  }else if(kind==='grp'){
+    var gk=z.getAttribute('data-g'), td0=today(), we0=ymd(addD(monday(new Date()),6)), nd0='', msg='';
+    function offToday(){ if(t.date&&t.date<=td0) t.date=''; if(t.remind&&t.remind<=td0) t.remind=''; t.slots=t.slots.filter(function(x){return x.date!==td0;}); }
+    if(gk==='done') setStatus(t,'done');
+    else{
+      if(t.status==='done') setStatus(t,'todo');
+      if(gk==='today'){ t.date=td0; }
+      else if(gk==='week'){ nd0=nextWork(td0); if(nd0>we0) nd0=ymd(addD(new Date(),1)); if(nd0>we0){flash('今週はもう残りの日がありません。「来週以降」へ移してください');drag=null;return;} offToday(); t.date=nd0; t.slots=t.slots.filter(function(x){return x.date>=td0;}); }
+      else if(gk==='later'){ offToday(); t.date=ymd(addD(monday(new Date()),7)); t.slots=t.slots.filter(function(x){return x.date>we0;}); }
+      else if(gk==='none'){ t.date=''; t.remind=''; t.slots=[]; }
+      if(gk!=='today'&&t.due&&t.due<=td0) msg='期日が'+(t.due===td0?'今日':'過ぎている')+'ため、移した後も上の欄に残ります。期日を変える場合はチケットを開いてください';
+      else if(gk==='none'&&t.due) msg='期日（'+md(t.due)+'）があるため、期日の欄に入ります';
+      else if(gk==='later'&&t.due&&t.due<=we0) msg='期日（'+md(t.due)+'）が今週のため、「今週」に残ります';
+    }
+    t.upd=Date.now(); drag=null; commit(); if(msg) flash(msg); else if(gk!=='done') flash(({today:'今日やることに移しました',week:'今週（'+md(t.date||td0)+'）に移しました',later:'来週（'+md(t.date||td0)+'）に移しました',none:'日付なしに移しました'})[gk]+'（Ctrl+Z で戻せます）'); return;
   }else if(kind==='allday'){
     if(sl) t.slots=t.slots.filter(function(s){return s!==sl;});
     t.date=d;
