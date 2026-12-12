@@ -642,10 +642,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.17.0';
+var APP_VER='1.17.1';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.17.1','2026-12-12',['子チケットを作るとき、依頼元を親チケットから引き継ぐように変更（右クリック・ツリー・入力画面で親を選んだとき・JSON 追加・ひな形。子に依頼元が書いてある場合はそちらを優先）']],
  ['1.17.0','2026-12-12',['繰り返しチケットを追加：チケットの「繰り返し」（毎勤務日・毎週・隔週・毎月）を設定すると、完了にしたとき次回分を自動で作成（期日・開始日・作業枠を次回にずらす）','期日が近いのに作業枠がないチケットに「⚠ 枠なし」の印と絞り込みを追加（期日まで3日以内。押すと空き時間を探す）','今週の負荷を表示：予定表の上に、今週の空き時間と、まだ作業枠を置いていない見積の合計を表示。今週期日の分が入りきらないときは赤字で警告','子チケットがすべて完了したとき、親チケットの完了を提案','ひな形を追加（ツールメニュー）：チケットを右クリック →「ひな形として登録」で子チケットごと型を保存し、1クリックでまとめて作成','JSON でのチケット追加が繰り返し（repeat）に対応']],
  ['1.16.1','2026-12-12',['日報の書式を変更：プロジェクトごとに実績を並べ、区切り線の下に次の勤務日の予定（金曜は「月曜日の予定」）。金曜など週の最後の勤務日は来週1週間の予定も出力。会議と課題は初期状態では入れない（チェックで追加）']],
  ['1.16.0','2026-12-12',['Outlook の予定からチケットを作成：予定を右クリック、または詳細画面から「準備」「議事録」「そのまま」の3種類を作れる（件名・日付・主催者・リンク・本文を自動入力。繰り返しの予定は押した日の日付で作成）','日報を追加（D キー、今日画面の「📝 日報」、ファイルメニュー）：その日の完了・作業、会議、次の勤務日の予定、期限超過・待ち・停滞をまとめてコピーできる','見積と実績の比較を追加（ツールメニュー）：見積と、過ぎた作業枠の合計を並べて表示。カードとチケット画面にも実績を表示し、超過は赤字','子チケットが残っている親を完了にしたとき、「子も完了にする／残す／取り消す」を確認','一覧にない見積時間（45分など）のチケットを開くと見積が消える不具合を修正']],
@@ -1787,6 +1788,7 @@ f.addEventListener('click',function(e){
 f.addEventListener('submit',function(){applyForm();commit();});
 f.elements.parent.addEventListener('change',lockProj);
 f.elements.est.addEventListener('change',estCmp);
+f.elements.parent.addEventListener('change',function(){var pp=byId(f.elements.parent.value); if(pp&&pp.from&&!f.elements.from.value.trim()) f.elements.from.value=pp.from;});
 $('sfind').addEventListener('click',function(){
   freeRes=findFree(+f.elements.est.value||60,editing.slots,f.elements.due.value);
   $('sfound').innerHTML=(+f.elements.est.value?'':'<span class="none">見積が未設定のため、1時間で探しています。</span>')+freeHtml(freeRes,'data-ff');
@@ -1812,7 +1814,7 @@ del.addEventListener('click',function(){
 $('addchild').addEventListener('click',function(){
   if(!f.reportValidity()) return;
   applyForm(); var p=editing.t; dlg.close(); commit();
-  openEdit(newTask({parent:p.id,proj:p.proj,cat:p.cat}),true);
+  openEdit(newTask({parent:p.id,proj:p.proj,cat:p.cat,from:p.from}),true);
 });
 function openLink(u){ if(linkOk(u)) window.open(u,'_blank','noopener'); else flash('リンクは https:// などで始まる URL を入れてください'); }
 $('openlink').addEventListener('click',function(){openLink(f.elements.link.value.trim());});
@@ -2183,7 +2185,7 @@ pop.addEventListener('click',function(e){
   else if(c.indexOf('rem:')===0){t.remind=c.slice(4);t.upd=now;commit();}
   else if(c==='edit') openEdit(t);
   else if(c==='free') freeOpen(t);
-  else if(c==='child') openEdit(newTask({parent:t.id,proj:t.proj,cat:t.cat,status:t.status==='done'?'todo':t.status}),true);
+  else if(c==='child') openEdit(newTask({parent:t.id,proj:t.proj,cat:t.cat,from:t.from,status:t.status==='done'?'todo':t.status}),true);
   else if(c==='link') openLink(t.link);
   else if(c==='tpl') tplSave(t);
   else if(c==='del'){delTask(t.id);commit();flash('削除しました（Ctrl+Z で戻せます）');}
@@ -2256,7 +2258,7 @@ main.addEventListener('click',function(e){
     else if(act==='free') freeOpen(t);
     else if(act==='edit') openEdit(t);
     else if(act==='openp'){var pt=byId(t.parent); if(pt) openEdit(pt);}
-    else if(act==='child') openEdit(newTask({parent:t.id,proj:t.proj,cat:t.cat}),true);
+    else if(act==='child') openEdit(newTask({parent:t.id,proj:t.proj,cat:t.cat,from:t.from}),true);
     else if(act==='link') openLink(t.link);
     else if(act==='slotdel'){t.slots=t.slots.filter(function(s){return s.id!==holder.getAttribute('data-slot');});t.upd=Date.now();commit();}
     else if(act==='slot'){ if(rzJust) return; sl=slotOf(t,holder.getAttribute('data-slot')); if(sl) editSlot(t,sl); }
@@ -2510,7 +2512,7 @@ function inParse(){
 function inTask(c){
   var t=newTask({title:c.title,next:c.next,pri:c.pri,proj:c.proj,cat:c.cat,date:c.date,due:c.due,remind:c.remind,est:c.est,from:c.from,to:c.to,link:c.link,out:c.out,memo:c.memo,jira:c.jira,rpt:c.rpt||'',slots:c.slots});
   if(c.status!=='todo'){t.status=c.status; if(c.status==='done') t.doneAt=Date.now();}
-  if(c.par){t.parent=c.par.id; t.proj=c.par.proj;}
+  if(c.par){t.parent=c.par.id; t.proj=c.par.proj; if(!t.from) t.from=c.par.from;}
   return t;
 }
 function remList(){
@@ -2540,7 +2542,7 @@ function tplMake(i){
   inboxC=[]; inOne(tp.body,0,-1);
   inboxC.forEach(function(c,ix){
     var t=inTask(c); t.status='todo'; t.doneAt=null;
-    if(c.pidx>=0&&made[c.pidx]){t.parent=made[c.pidx].id; t.proj=made[c.pidx].proj;} else { t.parent=''; if(!root){root=t; t.date=today();} }
+    if(c.pidx>=0&&made[c.pidx]){t.parent=made[c.pidx].id; t.proj=made[c.pidx].proj; if(!t.from) t.from=made[c.pidx].from;} else { t.parent=''; if(!root){root=t; t.date=today();} }
     if(t.proj&&!S.meta.projects[t.proj]){S.meta.projects[t.proj]={color:Object.keys(S.meta.projects).length%PC.length,code:''};touchMeta();}
     S.tasks.push(t); made[ix]=t;
   });
@@ -2739,7 +2741,7 @@ $('mdlc').addEventListener('click',function(e){
     var n=0, made={};
     [].forEach.call(document.querySelectorAll('[data-ic]'),function(cb){
       if(!cb.checked) return; var i=+cb.getAttribute('data-ic'), c=inboxC[i], t=inTask(c);
-      if(c.pidx>=0&&made[c.pidx]){t.parent=made[c.pidx].id; if(!c.proj||true) t.proj=made[c.pidx].proj;}
+      if(c.pidx>=0&&made[c.pidx]){t.parent=made[c.pidx].id; t.proj=made[c.pidx].proj; if(!t.from) t.from=made[c.pidx].from;}
       if(t.proj&&!S.meta.projects[t.proj]){S.meta.projects[t.proj]={color:Object.keys(S.meta.projects).length%PC.length,code:''};touchMeta();}
       S.tasks.push(t); made[i]=t; n++;
       if(c.sid&&S.meta.seen.indexOf(c.sid)<0) S.meta.seen.push(c.sid);
