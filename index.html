@@ -308,7 +308,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .sgrp.today h3{color:#3730a3;border-color:#4f46e5}
 .sgrp.week h3{border-color:#0ea5e9}
 .side .card{padding:5px 8px;margin-bottom:4px}
-.side .card .rn,.side .card .ptag{display:none}
+.side .card .rn{display:none}
+.side .card .ptag{margin:0 0 3px;padding:0 6px;font-size:10px}
+.side .card .ptag span{display:none}
+.row .ptag{margin:0 0 3px;display:inline-flex;max-width:100%}
+.row .ptag span{margin-left:8px}
+li.kidr{position:relative}
+li.kidr::before{content:'';position:absolute;left:-12px;top:0;height:50%;width:9px;border-left:2px solid #cbd5e1;border-bottom:2px solid #cbd5e1;border-radius:0 0 0 6px}
 .side .card .rmeta .chip{display:none}
 .side .card .rmeta .chip.due,.side .card .rmeta .chip.late,.side .card .rmeta .chip.nslot,.side .card .rmeta .chip.pl{display:inline-block}
 .side .card .rmeta:empty{display:none}
@@ -671,10 +677,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.19.0';
+var APP_VER='1.19.1';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.19.1','2026-12-12',['今日画面と予定表の左の一覧で親子関係を表示：同じ欄にいる子チケットは親のすぐ下に字下げ、親が別の欄にいる子には「親：…」の札（押すと親を開く）']],
  ['1.19.0','2026-12-12',['予定表の左の一覧を、今日画面と同じ欄分け（期限切れ・持ち越し／今日やること／今週／来週以降／日付なし）に変更。見出しを押すと折りたためる','左の一覧のカードを簡易表示に（タイトルと期日・見積・枠なしの印だけ）。作業枠を置いてあるチケットは薄く表示']],
  ['1.18.3','2026-12-12',['予定表の左の一覧で、開始日が入っているだけのチケットまで薄く表示されていたのを修正：薄くするのは今日以降の作業枠を置いてあるチケットだけに（「左は未配置のみ」も同じ基準に）']],
  ['1.18.2','2026-12-12',['今日画面のドラッグ移動で、作業枠を勝手に外さないように変更：移動先より手前に作業枠があるときは「残す／外す／やめる」を確認。過去の作業枠（実績）には触らない']],
@@ -1416,16 +1423,32 @@ function meta(t,noSt){
   if(linkOk(t.link)) h+='<button class="lkb" data-act="link" title="依頼元リンクを開く">🔗</button>';
   return h;
 }
-function rowDiv(t,tree){
+function rowDiv(t,tree,ptag){
+  var pr=ptag?IDM[t.parent]:null;
   return '<div class="row '+t.status+' p-'+t.pri+(isRem(t)?' rem':'')+'" draggable="true" data-id="'+t.id+'">'+
     '<button class="chk" data-act="toggle" aria-label="完了にする">'+(t.status==='done'?'✓':'')+'</button>'+
-    '<div class="rmain" data-act="edit"><div class="rt"><span class="tid">'+idStr(t)+'</span>'+esc(t.title)+'</div>'+
+    '<div class="rmain" data-act="edit">'+(pr?'<div class="ptag" data-act="openp" title="親チケットを開く">↳ 親：'+esc(idStr(pr)+' '+pr.title)+'<span>'+SICO[pr.status]+' '+ST[pr.status]+'</span></div>':'')+'<div class="rt"><span class="tid">'+idStr(t)+'</span>'+esc(t.title)+'</div>'+
     (t.next&&t.status!=='done'?'<div class="rn">次の一手：'+esc(t.next)+'</div>':'')+'</div>'+
     '<div class="rmeta">'+meta(t,true)+'</div>'+
     (tree?'<button class="kid" data-act="child" title="子チケットを追加">＋子</button>':'')+
     '<button class="st" data-act="doing">'+(t.status==='doing'?'進行中':t.status==='wait'?'待ち':'着手する')+'</button></div>';
 }
 function row(t){return '<li>'+rowDiv(t)+'</li>';}
+/* 同じ欄にいる子は親のすぐ下に字下げ、親が別の欄にいる子には「親：…」の札（今日画面用） */
+function nestRows(a){
+  var ids={}, kids={}, roots=[], seen={}, h='';
+  a.forEach(function(t){ids[t.id]=1;});
+  a.forEach(function(t){ if(t.parent&&ids[t.parent]&&t.parent!==t.id) (kids[t.parent]=kids[t.parent]||[]).push(t); else roots.push(t); });
+  function node(t,d){
+    if(seen[t.id]) return ''; seen[t.id]=1;
+    var x='<li'+(d?' class="kidr" style="margin-left:'+(d*22)+'px"':'')+'>'+rowDiv(t,false,!d&&!!t.parent&&!!IDM[t.parent])+'</li>';
+    (kids[t.id]||[]).forEach(function(c){x+=node(c,Math.min(d+1,4));});
+    return x;
+  }
+  roots.forEach(function(t){h+=node(t,0);});
+  a.forEach(function(t){ if(!seen[t.id]) h+=node(t,0); });
+  return h;
+}
 function card(t,cls,opt){
   opt=opt||{};
   var pr=opt.ptag?IDM[t.parent]:null;
@@ -1435,13 +1458,13 @@ function card(t,cls,opt){
     (t.next&&t.status!=='done'?'<div class="rn">次の一手：'+esc(t.next)+'</div>':'')+'<div class="rmeta">'+meta(t,true)+'</div></div>';
 }
 /* ボードの1列分：同じ列にいる子は親のすぐ下に字下げして並べ、親が別の列にいる子には「親：…」の札を付ける */
-function colCards(a){
+function colCards(a,cls){
   var ids={}, kids={}, roots=[], seen={}, h='';
   a.forEach(function(t){ids[t.id]=1;});
   a.forEach(function(t){ if(t.parent&&ids[t.parent]&&t.parent!==t.id) (kids[t.parent]=kids[t.parent]||[]).push(t); else roots.push(t); });
   function node(t,d){
     if(seen[t.id]) return ''; seen[t.id]=1;
-    var x=card(t,d?' kidc':'',{ptag:!d&&!!t.parent&&!!IDM[t.parent],depth:d});
+    var x=card(t,(d?' kidc':'')+(cls?cls(t):''),{ptag:!d&&!!t.parent&&!!IDM[t.parent],depth:d});
     (kids[t.id]||[]).forEach(function(c){x+=node(c,Math.min(d+1,4));});
     return x;
   }
@@ -1482,7 +1505,7 @@ function vToday(){
     if(!a.length&&k==='late') return;
     h+='<section class="grp '+k+(fo?' fold':'')+'"'+(k==='late'?'':' data-drop="grp" data-g="'+k+'"')+'><h2 data-act="fold" data-g="'+k+'" title="押すと折りたたむ／開く"><i class="fo">'+(fo?'▸':'▾')+'</i>'+d[1]+'<span class="n">'+a.length+'</span>'+
        (k==='done'?(F.done?'<span class="n">（完了日の絞り込み中）</span>':'<label class="dd" title="今日を含めて、過去何日分の完了を表示するか">過去 <input type="number" id="ddays" min="1" max="365" value="'+S.doneDays+'"> 日分</label>'):'')+'</h2>'+
-       (fo?'':(a.length?'<ul>'+a.map(row).join('')+'</ul>':(k==='done'?'<div class="empty">この期間に完了したチケットはありません。</div>':k!=='today'?'<div class="empty slim">（なし。ここへドラッグで移せます）</div>':'<div class="empty">今日の予定・期限のタスクはありません。上の入力欄で「今日」を選んで追加できます。</div>')))+'</section>';
+       (fo?'':(a.length?'<ul>'+nestRows(a)+'</ul>':(k==='done'?'<div class="empty">この期間に完了したチケットはありません。</div>':k!=='today'?'<div class="empty slim">（なし。ここへドラッグで移せます）</div>':'<div class="empty">今日の予定・期限のタスクはありません。上の入力欄で「今日」を選んで追加できます。</div>')))+'</section>';
   });
   return h;
 }
@@ -1534,7 +1557,7 @@ function sideGroups(pal,placed,td){
   pal.forEach(function(t){g[grpOf(t,td,wkEnd)].push(t);});
   [['late','期限切れ・持ち越し'],['today','今日やること'],['week','今週'],['later','来週以降'],['none','日付なし']].forEach(function(d){
     var a=g[d[0]], fo=!!S.fold['s_'+d[0]]; if(!a.length) return;
-    h+='<div class="sgrp '+d[0]+'"><h3 data-act="fold" data-g="s_'+d[0]+'" title="押すと折りたたむ／開く"><i>'+(fo?'▸':'▾')+'</i>'+d[1]+'<span>'+a.length+'</span></h3>'+(fo?'':a.map(function(t){return card(t,placed(t)?' placed':'');}).join(''))+'</div>';
+    h+='<div class="sgrp '+d[0]+'"><h3 data-act="fold" data-g="s_'+d[0]+'" title="押すと折りたたむ／開く"><i>'+(fo?'▸':'▾')+'</i>'+d[1]+'<span>'+a.length+'</span></h3>'+(fo?'':colCards(a,function(t){return placed(t)?' placed':'';}))+'</div>';
   });
   return h||'<div class="empty">表示するチケットはありません。</div>';
 }
