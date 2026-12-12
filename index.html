@@ -288,6 +288,15 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .ptag:hover{text-decoration:underline}
 .ptag span{margin-left:auto;color:#64748b;flex:none}
 .chip.stall{background:#fef3c7;color:#92400e;outline:1px dashed #d97706}
+.chip.nslot{background:#fff7ed;color:#c2410c;outline:1px dashed #ea580c;cursor:pointer}
+.chip.rpt{background:#ecfeff;color:#0e7490}
+.loadbar{font-size:12px;color:#475569;margin:-4px 0 10px}
+.loadbar b{font-weight:600;color:#0f172a}
+.loadbar.ov{color:#be123c}
+.loadbar.ov b{color:#be123c}
+.tplrow{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.tplrow span.nm{flex:1;overflow-wrap:anywhere}
+.tplrow small{color:#64748b}
 .slotfind{display:flex;gap:10px;align-items:end}
 .slotfind label{flex:0 0 190px}
 .fcands{display:flex;flex-wrap:wrap;gap:6px}
@@ -558,6 +567,7 @@ table.est tr[data-x]{cursor:pointer}
     <button class="tg" id="flate">期限超過</button>
     <button class="tg" id="frem">リマインド</button>
     <button class="tg" id="fstall" title="進行中・待ちのまま、しばらく動いていないチケット">停滞</button>
+    <button class="tg" id="fnslot" title="期日まで3日以内なのに、予定表に作業枠を置いていないチケット">枠なし</button>
     <select id="fdone" aria-label="完了日"><option value="">✓ 完了日で絞る</option><option value="today">今日完了</option><option value="yday">昨日完了</option><option value="week">今週完了</option><option value="lweek">先週完了</option><option value="month">今月完了</option><option value="lmonth">先月完了</option><option value="range">期間指定</option></select>
     <input type="date" id="fd1" hidden aria-label="開始日"><input type="date" id="fd2" hidden aria-label="終了日">
     <button class="btn" id="fclr">絞り込み解除</button>
@@ -581,6 +591,7 @@ table.est tr[data-x]{cursor:pointer}
         <label>ステータス<select name="status"><option value="todo">未着手</option><option value="doing">進行中</option><option value="wait">待ち</option><option value="done">完了</option></select></label>
         <label>優先度<select name="pri"><option value="urgent">緊急</option><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select></label>
         <label>プロジェクト<select name="proj"></select></label>
+        <label title="完了にすると、次回分のチケットを自動で作ります">繰り返し<select name="rpt"><option value="">なし</option><option value="day">毎勤務日</option><option value="week">毎週</option><option value="2week">隔週</option><option value="month">毎月</option></select></label>
       </div>
       <label id="npwrap" hidden>新しいプロジェクト名<input id="newproj" autocomplete="off" placeholder="例：〇〇システム更新"></label>
       <div class="three">
@@ -631,8 +642,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.16.1';
+var APP_VER='1.17.0';
+var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
+
 var CHANGELOG=[
+ ['1.17.0','2026-12-12',['繰り返しチケットを追加：チケットの「繰り返し」（毎勤務日・毎週・隔週・毎月）を設定すると、完了にしたとき次回分を自動で作成（期日・開始日・作業枠を次回にずらす）','期日が近いのに作業枠がないチケットに「⚠ 枠なし」の印と絞り込みを追加（期日まで3日以内。押すと空き時間を探す）','今週の負荷を表示：予定表の上に、今週の空き時間と、まだ作業枠を置いていない見積の合計を表示。今週期日の分が入りきらないときは赤字で警告','子チケットがすべて完了したとき、親チケットの完了を提案','ひな形を追加（ツールメニュー）：チケットを右クリック →「ひな形として登録」で子チケットごと型を保存し、1クリックでまとめて作成','JSON でのチケット追加が繰り返し（repeat）に対応']],
  ['1.16.1','2026-12-12',['日報の書式を変更：プロジェクトごとに実績を並べ、区切り線の下に次の勤務日の予定（金曜は「月曜日の予定」）。金曜など週の最後の勤務日は来週1週間の予定も出力。会議と課題は初期状態では入れない（チェックで追加）']],
  ['1.16.0','2026-12-12',['Outlook の予定からチケットを作成：予定を右クリック、または詳細画面から「準備」「議事録」「そのまま」の3種類を作れる（件名・日付・主催者・リンク・本文を自動入力。繰り返しの予定は押した日の日付で作成）','日報を追加（D キー、今日画面の「📝 日報」、ファイルメニュー）：その日の完了・作業、会議、次の勤務日の予定、期限超過・待ち・停滞をまとめてコピーできる','見積と実績の比較を追加（ツールメニュー）：見積と、過ぎた作業枠の合計を並べて表示。カードとチケット画面にも実績を表示し、超過は赤字','子チケットが残っている親を完了にしたとき、「子も完了にする／残す／取り消す」を確認','一覧にない見積時間（45分など）のチケットを開くと見積が消える不具合を修正']],
  ['1.15.0','2026-12-12',['JSON でのチケット追加を強化（「{ } JSON で追加」ボタン、J キー）：次の一手・状態・開始日・リマインド・見積・作業枠・成果物などすべての項目と、子チケット（children）、既存チケットを親に指定（parent）に対応','AI に渡す指示文を用意（コピーして貼り付けるだけ）。1件のときは入力画面で確認してから追加も可能']],
@@ -696,16 +710,17 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* ---- データ ---- */
-function newMeta(){return {upd:0,projects:{},cats:[],froms:[],tos:[],seen:[],olDel:[]};}
+function newMeta(){return {upd:0,projects:{},cats:[],froms:[],tos:[],seen:[],olDel:[],tpl:[]};}
 function normMeta(m){
   var o=newMeta(), k; if(!m||typeof m!=='object') return o;
   o.upd=+m.upd||0; o.seq=+m.seq||0;
   if(m.projects&&typeof m.projects==='object') for(k in m.projects) if(k&&k.length<80) o.projects[k]={color:(+((m.projects[k]||{}).color)||0)%PC.length,code:String((m.projects[k]||{}).code||'').slice(0,8)};
   ['cats','froms','tos','seen','olDel'].forEach(function(n){ if(Array.isArray(m[n])) o[n]=m[n].filter(function(x){return typeof x==='string'&&x;}).slice(-500); });
+  if(Array.isArray(m.tpl)) o.tpl=m.tpl.filter(function(x){return x&&typeof x.name==='string'&&x.name&&x.body&&typeof x.body==='object'&&typeof x.body.title==='string'&&JSON.stringify(x.body).length<60000;}).slice(0,50).map(function(x){return {name:x.name.slice(0,120),body:x.body};});
   return o;
 }
 function newTask(o){
-  var t={id:uid(),no:0,title:'',next:'',status:'todo',pri:'mid',proj:'',cat:'',due:'',date:'',remind:'',from:'',to:'',link:'',out:'',memo:'',parent:'',jira:'',est:0,rel:[],slots:[],created:Date.now(),upd:Date.now(),doneAt:null};
+  var t={id:uid(),no:0,title:'',next:'',status:'todo',pri:'mid',proj:'',cat:'',due:'',date:'',remind:'',from:'',to:'',link:'',out:'',memo:'',parent:'',jira:'',est:0,rpt:'',rnext:'',rel:[],slots:[],created:Date.now(),upd:Date.now(),doneAt:null};
   for(var k in o) t[k]=o[k]; return t;
 }
 function normSlot(s){
@@ -724,6 +739,8 @@ function norm(x){
   if(!t.upd) t.upd=t.created;
   if(!ST[t.status]) t.status='todo';
   if(!PRI[t.pri]) t.pri='mid';
+  if(!RPT[t.rpt]) t.rpt='';
+  if(!RE_ID.test(t.rnext)) t.rnext='';
   if(t.status==='done'&&!t.doneAt) t.doneAt=t.upd;
   t.rel=Array.isArray(x.rel)?x.rel.filter(function(s){return RE_ID.test(s)&&s!==t.id;}):[];
   t.slots=Array.isArray(x.slots)?x.slots.map(normSlot).filter(Boolean):[];
@@ -748,24 +765,78 @@ function load(){
     view:VIEWS.indexOf(j.view)>=0?j.view:'today', weekend:!!j.weekend, showDone:!!j.showDone, swim:j.v132?!!j.swim:true, compact:!!j.compact, unplaced:!!j.unplaced, calMode:(j.calMode==='3'||j.calMode==='1')?j.calMode:'week', calW:Math.max(0,Math.min(+j.calW||0,400)), calH:Math.max(32,Math.min(+j.calH||48,96)), sideW:Math.max(160,Math.min(+j.sideW||270,600)), sideHide:!!j.sideHide, hidePriv:!!j.hidePriv, cfg:normCfg(j.cfg), busyTint:j.busyTint!==false, showOl:j.showOl!==false, lastExport:j.lastExport||null, lastReview:typeof j.lastReview==='string'?j.lastReview:'', syncAt:+j.syncAt||0, loadAt:+j.loadAt||0, delAt:+j.delAt||0};
 }
 var S=load(), weekOff=0, dayOff=0, editing=null, drag=null, calScroll=null, CH={}, IDM={}, UN=[], RE=[], snap='[]', note='', noteT=null, newVer='', rzJust=false;
-var F={q:'',proj:'',cat:'',pri:'',late:false,rem:false,stall:false,done:'',d1:'',d2:''}, G={k:'due',d:1};
+var F={q:'',proj:'',cat:'',pri:'',late:false,rem:false,stall:false,nslot:false,done:'',d1:'',d2:''}, G={k:'due',d:1};
 var FS=!!(window.showSaveFilePicker&&window.showOpenFilePicker&&window.indexedDB);
 var fh=null, fstate='none', lastMod=0, writing=false, dirty=false, wtimer=null, savedAt='', fmsg='';
 var TYPES=[{description:'タスクデータ (JSON)',accept:{'application/json':['.json']}}];
 
 function byId(id){for(var i=0;i<S.tasks.length;i++) if(S.tasks[i].id===id) return S.tasks[i]; return null;}
 function tsOf(t){return t.upd||t.created||0;}
-var kidAsk=null, kidMute=false;
-function setStatus(t,st){ if(t.status===st) return; t.status=st; t.doneAt=st==='done'?Date.now():null; t.upd=Date.now(); if(st==='done'&&!kidMute&&openKids(t.id).length) kidAsk=t.id; }
+var askQ=[], kidMute=false, rptNote='';
+function setStatus(t,st){
+  if(t.status===st) return; t.status=st; t.doneAt=st==='done'?Date.now():null; t.upd=Date.now();
+  if(st!=='done') return;
+  rptNext(t);
+  if(kidMute) return;
+  if(openKids(t.id).length) askQ.push(['kid',t.id]);
+  var p=byId(t.parent); if(p&&p.status!=='done'&&!S.tasks.some(function(x){return x.parent===p.id&&x.status!=='done';})) askQ.push(['par',p.id]);
+}
 /* まだ完了していない子・孫チケット */
 function openKids(id){var d=desc(id); return S.tasks.filter(function(x){return d[x.id]&&x.status!=='done';});}
-function kidsAsk(id){
-  var t=byId(id), ask=$('ask'); if(!t||t.status!=='done') return;
-  var k=openKids(id).sort(function(a,b){return a.no-b.no;}); if(!k.length) return;
-  $('askc').innerHTML='<h2>子チケットが '+k.length+' 件残っています</h2><p>「'+esc(t.title)+'」を完了にしました。まだ完了していない子チケットがあります。</p><ul>'+
-    k.slice(0,30).map(function(x){return '<li>'+esc(idStr(x)+'　'+x.title)+'（'+ST[x.status]+'）</li>';}).join('')+(k.length>30?'<li>…ほか '+(k.length-30)+' 件</li>':'')+'</ul>'+
-    '<div class="acts"><button class="btn primary" data-k="all">子チケットも完了にする</button><button class="btn" data-k="keep">子チケットは残す</button><button class="btn" data-k="undo">親の完了を取り消す</button></div>';
-  ask.setAttribute('data-id',id); if(!ask.open) ask.showModal();
+/* 完了後の確認を順に出す：kid＝子が残っている親を完了にした／par＝子がすべて完了した */
+function askNext(){
+  var ask=$('ask'), q, t, k; if(ask.open) return;
+  while(askQ.length){
+    q=askQ.shift(); t=byId(q[1]); if(!t) continue;
+    if(q[0]==='kid'){
+      if(t.status!=='done') continue; k=openKids(t.id).sort(function(a,b){return a.no-b.no;}); if(!k.length) continue;
+      $('askc').innerHTML='<h2>子チケットが '+k.length+' 件残っています</h2><p>「'+esc(t.title)+'」を完了にしました。まだ完了していない子チケットがあります。</p><ul>'+
+        k.slice(0,30).map(function(x){return '<li>'+esc(idStr(x)+'　'+x.title)+'（'+ST[x.status]+'）</li>';}).join('')+(k.length>30?'<li>…ほか '+(k.length-30)+' 件</li>':'')+'</ul>'+
+        '<div class="acts"><button class="btn primary" data-k="all">子チケットも完了にする</button><button class="btn" data-k="keep">子チケットは残す</button><button class="btn" data-k="undo">親の完了を取り消す</button></div>';
+    }else{
+      if(t.status==='done') continue; k=S.tasks.filter(function(x){return x.parent===t.id;}); if(!k.length||k.some(function(x){return x.status!=='done';})) continue;
+      $('askc').innerHTML='<h2>子チケットがすべて完了しました</h2><p>親チケット「'+esc(idStr(t)+'　'+t.title)+'」も完了にしますか？（子チケット '+k.length+' 件が完了済み）</p>'+
+        '<div class="acts"><button class="btn primary" data-k="par">親も完了にする</button><button class="btn" data-k="keep">まだ残す</button></div>';
+    }
+    ask.setAttribute('data-id',t.id); ask.showModal(); return;
+  }
+}
+/* 繰り返し：完了にしたら次回分を作る。日付は期日（なければ開始日）を基準に進め、過去になる場合は今日以降まで進める */
+function rptShift(ds,k){
+  var d=pd(ds), m, last;
+  if(k==='day') return nextWork(ds);
+  if(k==='week') return ymd(addD(d,7));
+  if(k==='2week') return ymd(addD(d,14));
+  m=new Date(d.getFullYear(),d.getMonth()+1,1); last=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
+  return ymd(new Date(m.getFullYear(),m.getMonth(),Math.min(d.getDate(),last)));
+}
+function rptNext(t){
+  if(!RPT[t.rpt]||(t.rnext&&byId(t.rnext))) return;
+  var td=today(), sd=t.slots.map(function(x){return x.date;}).sort()[0]||'', base=t.due||t.date||sd||td, nb=base, i=0, delta, n;
+  do{nb=rptShift(nb,t.rpt);i++;}while(nb<td&&i<400);
+  delta=Math.round((pd(nb).getTime()-pd(base).getTime())/864e5);
+  function sh(ds){return ds?ymd(addD(pd(ds),delta)):'';}
+  n=newTask({title:t.title,next:t.next,pri:t.pri,proj:t.proj,cat:t.cat,from:t.from,to:t.to,link:t.link,memo:t.memo,parent:t.parent,est:t.est,rpt:t.rpt,due:sh(t.due),date:t.date?sh(t.date):((t.due||sd)?'':nb),remind:sh(t.remind)});
+  if(t.rpt!=='month') n.slots=t.slots.map(function(x){return {id:uid(),date:sh(x.date),start:x.start,dur:x.dur,memo:x.memo||''};});
+  t.rnext=n.id; S.tasks.push(n); rptNote='🔁 次回分（'+md(nb)+'）を作りました';
+}
+/* 期日が近い（NS_DAYS 日以内）のに、期日までの作業枠を置いていない。子が残っている親と「待ち」は対象外 */
+function noSlot(t){
+  if(t.status==='done'||t.status==='wait'||!t.due) return false;
+  var td=today(); if(t.due<td||t.due>ymd(addD(new Date(),NS_DAYS))) return false;
+  if(t.slots.some(function(x){return x.date>=td&&x.date<=t.due;})) return false;
+  return !S.tasks.some(function(x){return x.parent===t.id&&x.status!=='done';});
+}
+/* 今週の負荷：今日から週末までの空き時間と、まだ作業枠を置いていない見積の合計（分） */
+function loadInfo(){
+  var mon=monday(new Date()), td=today(), we=ymd(addD(mon,6)), free=0, un=0, unW=0, i, ds;
+  for(i=0;i<7;i++){ds=ymd(addD(mon,i)); if(ds<td) continue; freeOn(ds).forEach(function(g){free+=g[1]-g[0];});}
+  S.tasks.forEach(function(t){ if(t.status==='done'||!t.est) return; var w=worked(t.slots), r=t.est-w.a-w.f; if(r<=0) return; un+=r; if(t.due&&t.due<=we) unW+=r; });
+  return {free:free,un:un,unW:unW};
+}
+function loadBar(){
+  var l=loadInfo(), ov=l.unW>l.free;
+  return '<div class="loadbar'+(ov?' ov':'')+'" title="空きは、勤務時間のうち Outlook の予定と作業枠が入っていない時間（今日から週末まで）。未配置の見積は、見積から作業枠の合計を引いた残りです">📊 今週の残り：空き <b>'+hS(l.free)+'</b> ／ まだ置いていない見積 <b>'+hS(l.un)+'</b>'+(l.unW?'（うち今週が期日 <b>'+hS(l.unW)+'</b>）':'')+(ov?'　⚠ 今週期日の分が空き時間に入りきりません':'')+'</div>';
 }
 /* 見積と実績：実績＝すでに過ぎた作業枠の合計、今後＝これからの作業枠の合計（分） */
 function worked(slots){var now=Date.now(),a=0,f=0; (slots||[]).forEach(function(s){ if(pd(s.date).getTime()+(toMin(s.start)+s.dur)*60000<=now) a+=s.dur; else f+=s.dur; }); return {a:a,f:f};}
@@ -1280,6 +1351,7 @@ function vis(t){
   if(F.late&&!isLate(t)) return false;
   if(F.rem&&!isRem(t)) return false;
   if(F.stall&&!isStall(t)) return false;
+  if(F.nslot&&!noSlot(t)) return false;
   if(F.done){ if(!dd) return false; var r=doneRange(F.done); if(dd<r[0]||dd>r[1]) return false; }
   return true;
 }
@@ -1294,6 +1366,8 @@ function meta(t,noSt){
   if(t.jira) h+='<span class="chip jira">'+esc(t.jira)+'</span>';
   if(t.cat) h+='<span class="chip cat">'+esc(t.cat)+'</span>';
   var wk=worked(t.slots); if(t.est&&(t.status!=='done'||wk.a)) h+='<span class="chip pl'+(wk.a+wk.f>t.est?' ov':'')+'" title="見積 '+hS(t.est)+' ／ 実績 '+hS(wk.a)+(wk.f?' ／ 今後の作業枠 '+hS(wk.f):'')+'">⏱'+(wk.a?hS(wk.a)+'/':'')+hS(t.est)+'</span>';
+  if(t.rpt&&t.status!=='done') h+='<span class="chip rpt" title="完了にすると次回分を自動で作ります">🔁 '+RPT[t.rpt]+'</span>';
+  if(noSlot(t)) h+='<span class="chip nslot" data-act="free" title="期日まで '+NS_DAYS+' 日以内ですが、期日までの作業枠がありません。押すと空き時間を探します">⚠ 枠なし</span>';
   var stl=isStall(t); if(stl) h+='<span class="chip stall" title="'+ST[t.status]+'のまま '+stl+' 日更新がありません">⏸ '+stl+'日停滞</span>';
   if(t.pri!=='mid') h+='<span class="chip p-'+t.pri+'">'+PRI[t.pri]+'</span>';
   if(c) h+='<span class="chip kids">↳ '+c[0]+'/'+c[1]+'</span>';
@@ -1428,7 +1502,7 @@ function vCal(){
     '<label title="1時間あたりの高さ">高さ <input type="range" id="ch" min="32" max="96" step="8" value="'+S.calH+'"></label>'+
     '<button class="btn" data-act="sidetog" title="左のチケット一覧を出す／隠す">'+(S.sideHide?'◧ 一覧を出す':'◧ 一覧を隠す')+'</button>'+
     '<label><input type="checkbox" id="up" '+(S.unplaced?'checked':'')+'> 左は未配置のみ</label>'+
-    (mode==='week'?'<label><input type="checkbox" id="wk" '+(S.weekend?'checked':'')+'> 土日も表示</label>':'')+'</div>';
+    (mode==='week'?'<label><input type="checkbox" id="wk" '+(S.weekend?'checked':'')+'> 土日も表示</label>':'')+'</div>'+loadBar();
   var pal=list.filter(function(t){return t.status!=='done'&&!(S.unplaced&&(t.slots.length||t.date));}).sort(cmp);
   h+='<div class="cal"'+(mob?'':' style="grid-template-columns:'+(S.sideHide?'minmax(0,1fr)':S.sideW+'px 8px minmax(0,1fr)')+'"')+'>'+(S.sideHide&&!mob?'':'<aside class="side" data-drop="unsched"><h2>チケット（'+pal.length+'）</h2><p>右の時間割へドラッグすると作業枠を置けます。同じチケットを何度でも置けます。枠をここへ戻すと解除。</p>'+
     pal.map(function(t){return card(t,(t.slots.length||t.date)?' placed':'');}).join('')+'</aside>'+(mob?'':'<div class="split" title="ドラッグで幅を変える"></div>'));
@@ -1568,6 +1642,7 @@ function render(){
   F.cat=setOpts('fcat','全カテゴリ',union(S.meta.cats,uniq('cat')),F.cat);
   $('flate').className='tg'+(F.late?' on':''); $('flate').textContent='期限超過 '+S.tasks.filter(isLate).length;
   $('fstall').className='tg'+(F.stall?' on':''); $('fstall').textContent='⏸ 停滞 '+S.tasks.filter(isStall).length;
+  $('fnslot').className='tg'+(F.nslot?' on':''); $('fnslot').textContent='⚠ 枠なし '+S.tasks.filter(noSlot).length;
   $('frem').className='tg'+(F.rem?' on':''); $('frem').textContent='🔔 リマインド '+S.tasks.filter(isRem).length;
   $('fd1').hidden=$('fd2').hidden=F.done!=='range';
   document.body.className=S.compact?'compact':'';
@@ -1618,7 +1693,8 @@ function commit(){
   syncProj(); ensureNo();
   if(JSON.stringify(S.tasks)!==snap){UN.push(snap); if(UN.length>50) UN.shift(); RE=[];}
   save(); render();
-  if(kidAsk){var kid=kidAsk; kidAsk=null; setTimeout(function(){kidsAsk(kid);},0);}
+  if(rptNote){flash(rptNote);rptNote='';}
+  if(askQ.length) setTimeout(askNext,0);
 }
 function restore(str){
   var arr=JSON.parse(str), cur={}, ids={}, now=Date.now();
@@ -1665,7 +1741,7 @@ function openEdit(t,isNew){
   FK.forEach(function(k){f.elements[k].value=t[k]||'';});
   if(isNew&&!t.date&&!t.slots.length) f.elements.date.value=today();   /* 新規は開始日に今日を入れておく */
   f.elements.memo.value=t.memo||''; f.elements.status.value=t.status; f.elements.pri.value=t.pri;
-  f.elements.doneDate.value=doneDay(t);
+  f.elements.doneDate.value=doneDay(t); f.elements.rpt.value=t.rpt||'';
   var eo=f.elements.est.querySelector('option[data-x]'); if(eo) eo.remove();
   f.elements.est.value=String(t.est||0);
   if(!f.elements.est.value){ eo=document.createElement('option'); eo.value=String(t.est); eo.textContent=hS(t.est); eo.setAttribute('data-x','1'); f.elements.est.appendChild(eo); f.elements.est.value=String(t.est); }
@@ -1694,7 +1770,7 @@ function applyForm(){
     if(pj&&!S.meta.projects[pj]){S.meta.projects[pj]={color:Object.keys(S.meta.projects).length%PC.length,code:''};touchMeta();}
   }
   t.proj=pj;
-  t.memo=e.memo.value; t.pri=e.pri.value; t.parent=e.parent.value; t.slots=editing.slots; t.est=+e.est.value||0;
+  t.memo=e.memo.value; t.pri=e.pri.value; t.parent=e.parent.value; t.slots=editing.slots; t.est=+e.est.value||0; t.rpt=RPT[e.rpt.value]?e.rpt.value:'';
   if(e.status.value!==t.status) setStatus(t,e.status.value);
   if(t.status==='done'&&RE_D.test(e.doneDate.value)&&e.doneDate.value!==doneDay(t)) t.doneAt=pd(e.doneDate.value).getTime()+12*36e5;
   old.forEach(function(id){ if(nw.indexOf(id)<0){var o=byId(id); if(o){o.rel=o.rel.filter(function(x){return x!==t.id;});o.upd=now;}} });
@@ -1816,11 +1892,14 @@ function rvAct(a){
 }
 mdl.addEventListener('close',function(){ if(rv&&!rv.pause&&!rv.editing) rv=null; });
 $('ask').addEventListener('click',function(e){
-  var b=e.target.closest('[data-k]'), ask=$('ask'), id=ask.getAttribute('data-id'), k; if(!b) return;
+  var b=e.target.closest('[data-k]'), ask=$('ask'), id=ask.getAttribute('data-id'), k, t; if(!b) return;
   k=b.getAttribute('data-k'); ask.close();
-  if(k==='undo'){undo(); if(rv&&mdl.open){rv=null;mdl.close();} return;}
+  if(k==='undo'){askQ=[]; undo(); if(rv&&mdl.open){rv=null;mdl.close();} return;}
   if(k==='all'&&usable()){var ks=openKids(id); kidMute=true; ks.forEach(function(x){setStatus(x,'done');}); kidMute=false; commit(); flash('子チケット '+ks.length+' 件も完了にしました（Ctrl+Z で戻せます）');}
+  if(k==='par'&&usable()){t=byId(id); if(t){setStatus(t,'done'); commit(); flash('親チケットも完了にしました（Ctrl+Z で戻せます）');}}
+  setTimeout(askNext,0);
 });
+$('ask').addEventListener('close',function(){setTimeout(askNext,0);});
 dlg.addEventListener('close',function(){ if(rv&&rv.editing){rv.editing=false;rv.q[rv.i].back=true;setTimeout(rvDraw,0);} });
 
 /* ---- JIRA の課題を取り込む（JSON を貼る・ファイルを選ぶ・ファイルを連携して自動更新）----
@@ -2013,7 +2092,7 @@ function ctx(t,x,y){
   showPop('<div class="cap">状態</div><div class="seg">'+STS.map(function(s){return '<button data-c="st:'+s+'" class="'+(t.status===s?'cur':'')+'">'+SICO[s]+' '+ST[s]+'</button>';}).join('')+'</div>'+
     '<div class="cap">優先度</div><div class="seg">'+['low','mid','high','urgent'].map(function(p){return '<button data-c="pri:'+p+'" class="'+(t.pri===p?'cur':'')+'">'+PICO[p]+' '+PRI[p]+'</button>';}).join('')+'</div>'+
     '<div class="cap">🔔 リマインド日'+(t.remind?'（'+md(t.remind)+'）':'')+'</div><div class="seg">'+rd.map(function(r){return '<button data-c="rem:'+r[1]+'" class="'+(t.remind===r[1]?'cur':'')+'">'+r[0]+'</button>';}).join('')+(t.remind?'<button data-c="rem:">✕</button>':'')+'</div><hr>'+
-    (t.status!=='done'?'<button data-c="free">⏱ 空き時間に置く</button>':'')+'<button data-c="edit">編集</button><button data-c="child">＋ 子チケットを追加</button>'+(linkOk(t.link)?'<button data-c="link">🔗 依頼元リンクを開く</button>':'')+'<hr><button data-c="del" class="warn">削除</button>',x,y);
+    (t.status!=='done'?'<button data-c="free">⏱ 空き時間に置く</button>':'')+'<button data-c="edit">編集</button><button data-c="child">＋ 子チケットを追加</button><button data-c="tpl">ひな形として登録</button>'+(linkOk(t.link)?'<button data-c="link">🔗 依頼元リンクを開く</button>':'')+'<hr><button data-c="del" class="warn">削除</button>',x,y);
 }
 main.addEventListener('contextmenu',function(e){
   var oe=e.target.closest('[data-ol]'), oc; if(oe){e.preventDefault(); oc=oe.closest('[data-d]'); olCtx(+oe.getAttribute('data-ol'),oc?oc.getAttribute('data-d'):today(),e.clientX,e.clientY); return;}
@@ -2073,6 +2152,7 @@ function menuDef(k){
     ['JSON でチケットを追加（AI が作った JSON を貼り付け）','J',inbox],
     ['リマインド対象一覧','',remList],
     ['期限超過だけを表示','',function(){F.late=true;render();}],'-',
+    ['ひな形（よく作るチケットの型）','',tplOpen],
     ['見積と実績の比較','',estOpen],
     ['データ統計','',stats],
     ['更新を確認','',function(){checkUpdate(true);}]];
@@ -2105,12 +2185,13 @@ pop.addEventListener('click',function(e){
   else if(c==='free') freeOpen(t);
   else if(c==='child') openEdit(newTask({parent:t.id,proj:t.proj,cat:t.cat,status:t.status==='done'?'todo':t.status}),true);
   else if(c==='link') openLink(t.link);
+  else if(c==='tpl') tplSave(t);
   else if(c==='del'){delTask(t.id);commit();flash('削除しました（Ctrl+Z で戻せます）');}
 });
 document.addEventListener('mousedown',function(e){ if(!pop.hidden&&!pop.contains(e.target)&&!e.target.closest('#mbar')) hidePop(); });
 function setView(v){S.view=v;saveUI();render();}
 function tog(k){S[k]=!S[k];saveUI();render();}
-function clearF(){F={q:'',proj:'',cat:'',pri:'',late:false,rem:false,stall:false,done:'',d1:'',d2:''}; $('fs').value='';$('fpri').value='';$('fdone').value='';$('fd1').value='';$('fd2').value='';render();}
+function clearF(){F={q:'',proj:'',cat:'',pri:'',late:false,rem:false,stall:false,nslot:false,done:'',d1:'',d2:''}; $('fs').value='';$('fpri').value='';$('fdone').value='';$('fd1').value='';$('fd2').value='';render();}
 
 /* ---- 操作 ---- */
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('[data-v]'); if(b) setView(b.getAttribute('data-v'));});
@@ -2139,6 +2220,7 @@ $('fd2').addEventListener('change',function(){F.d2=this.value;render();});
 $('flate').addEventListener('click',function(){F.late=!F.late;render();});
 $('frem').addEventListener('click',function(){F.rem=!F.rem;render();});
 $('fstall').addEventListener('click',function(){F.stall=!F.stall;render();});
+$('fnslot').addEventListener('click',function(){F.nslot=!F.nslot;render();});
 $('fclr').addEventListener('click',clearF);
 
 main.addEventListener('click',function(e){
@@ -2171,6 +2253,7 @@ main.addEventListener('click',function(e){
     var holder=e.target.closest('[data-id]'), t=holder&&byId(holder.getAttribute('data-id')), sl; if(!t) return;
     if(act==='toggle'){setStatus(t,t.status==='done'?'todo':'done');commit();}
     else if(act==='doing'){setStatus(t,t.status==='todo'?'doing':'todo');commit();}
+    else if(act==='free') freeOpen(t);
     else if(act==='edit') openEdit(t);
     else if(act==='openp'){var pt=byId(t.parent); if(pt) openEdit(pt);}
     else if(act==='child') openEdit(newTask({parent:t.id,proj:t.proj,cat:t.cat}),true);
@@ -2367,7 +2450,7 @@ function masters(){
 var inboxC=[];
 var PROMPT='これから伝える内容を、タスク管理アプリに取り込めるチケットにしてください。次の形式の JSON 配列だけを、コードブロックで出力してください。説明の文章は不要です。\n\n'+
  '[\n  {\n    "title": "チケットのタイトル（必須・1行）",\n    "next": "次の一手（最初にやる具体的な一歩）",\n    "status": "todo | doing | wait | done",\n    "priority": "urgent | high | mid | low",\n'+
- '    "project": "プロジェクト名",\n    "category": "業務カテゴリ",\n    "date": "開始日 YYYY-MM-DD",\n    "due": "期日 YYYY-MM-DD",\n    "remind": "リマインド日 YYYY-MM-DD",\n    "est": 60,\n'+
+ '    "project": "プロジェクト名",\n    "category": "業務カテゴリ",\n    "date": "開始日 YYYY-MM-DD",\n    "due": "期日 YYYY-MM-DD",\n    "remind": "リマインド日 YYYY-MM-DD",\n    "est": 60,\n    "repeat": "繰り返すなら day | week | 2week | month",\n'+
  '    "from": "依頼元",\n    "to": "報告先",\n    "link": "関連する URL",\n    "out": "成果物",\n    "memo": "概要・メモ",\n    "parent": "既存の親チケットがあれば番号（例 TD-012）",\n'+
  '    "slots": [ { "date": "YYYY-MM-DD", "start": "HH:MM", "dur": 60 } ],\n    "children": [ { "title": "子チケット（同じ項目が使える）" } ],\n    "sourceId": "元の依頼を区別できる短いID"\n  }\n]\n\n'+
  'ルール：\n・必須は title だけ。分からない項目は書かない（推測で埋めない）\n・est は所要時間（分）、dur は作業枠の長さ（分）。日付と時刻は日本時間\n・大きな作業は、親チケット1件と children（子チケット）に分ける\n・slots（作業する時間）は、私が時間を指定したときだけ入れる\n・同じ依頼からは毎回同じ sourceId にする（二重登録の防止に使う）\n\n--- ここから内容 ---\n';
@@ -2384,6 +2467,7 @@ function inParentRef(ref){
   for(i=0;i<S.tasks.length;i++){t=S.tasks[i]; if((m&&t.no===+m[1])||t.title===ref||(t.jira&&t.jira===ref)||t.id===ref) return t;}
   return null;
 }
+function inRpt(v){v=String(v||'').toLowerCase(); if(RPT[v]) return v; if(/2\s*week|biweek|隔週/.test(v)) return '2week'; if(/week|毎週|週/.test(v)) return 'week'; if(/month|毎月|月/.test(v)) return 'month'; if(/day|daily|毎日|勤務日/.test(v)) return 'day'; return '';}
 function inOne(x,depth,pidx){
   if(!x||typeof x!=='object'||inboxC.length>=500) return;
   var title=inStr(x,['title','summary','subject','タイトル','件名']); if(!title) return;
@@ -2398,7 +2482,7 @@ function inOne(x,depth,pidx){
   var c={title:title.slice(0,300),next:inStr(x,['next','nextAction','次の一手']).slice(0,300),status:/^(todo|doing|wait|done)$/.test(st)?st:(st?jStatus(st):'todo'),pri:pm[inStr(x,['priority','pri','優先度']).toLowerCase()]||'mid',
     proj:inStr(x,['project','proj','プロジェクト']).slice(0,60),cat:inStr(x,['category','cat','カテゴリ','業務カテゴリ']).slice(0,60),date:inDate(inStr(x,['date','start','startDate','開始日'])),due:inDate(inStr(x,['due','dueDate','期日','期限'])),remind:inDate(inStr(x,['remind','reminder','リマインド','リマインド日'])),
     est:inEst(x.est!=null?x.est:(x.estimate!=null?x.estimate:x['見積'])),from:inStr(x,['from','requester','依頼元']).slice(0,120),to:inStr(x,['to','reportTo','報告先']).slice(0,120),link:inStr(x,['link','url']),out:inStr(x,['out','deliverable','成果物']).slice(0,1000),
-    memo:inStr(x,['memo','description','body','メモ','概要']).slice(0,4000),jira:inStr(x,['jira','jiraKey']).replace(/[^\w.-]/g,'').slice(0,60),slots:slots,sid:sid,seen:!!sid&&S.meta.seen.indexOf(sid)>=0,depth:depth,pidx:pidx,par:par,pref:pref};
+    memo:inStr(x,['memo','description','body','メモ','概要']).slice(0,4000),jira:inStr(x,['jira','jiraKey']).replace(/[^\w.-]/g,'').slice(0,60),rpt:inRpt(inStr(x,['repeat','rpt','繰り返し'])),slots:slots,sid:sid,seen:!!sid&&S.meta.seen.indexOf(sid)>=0,depth:depth,pidx:pidx,par:par,pref:pref};
   if(!linkOk(c.link)) c.link='';
   var me=inboxC.push(c)-1, kids=x.children||x.subtasks||x['子']||x['子チケット'];
   if(Array.isArray(kids)&&depth<5) kids.forEach(function(k){inOne(k,depth+1,me);});
@@ -2424,7 +2508,7 @@ function inParse(){
   }).join('')+'</tbody></table><div class="acts">'+(inboxC.length===1?'<button class="btn" data-x="inedit">入力画面で確認してから追加</button>':'')+'<span class="sp"></span><button class="btn primary" data-x="inadd">チェックした分を追加</button></div>':'<p class="warn">⚠ チケットの候補が見つかりませんでした（title が必要です）。</p>';
 }
 function inTask(c){
-  var t=newTask({title:c.title,next:c.next,pri:c.pri,proj:c.proj,cat:c.cat,date:c.date,due:c.due,remind:c.remind,est:c.est,from:c.from,to:c.to,link:c.link,out:c.out,memo:c.memo,jira:c.jira,slots:c.slots});
+  var t=newTask({title:c.title,next:c.next,pri:c.pri,proj:c.proj,cat:c.cat,date:c.date,due:c.due,remind:c.remind,est:c.est,from:c.from,to:c.to,link:c.link,out:c.out,memo:c.memo,jira:c.jira,rpt:c.rpt||'',slots:c.slots});
   if(c.status!=='todo'){t.status=c.status; if(c.status==='done') t.doneAt=Date.now();}
   if(c.par){t.parent=c.par.id; t.proj=c.par.proj;}
   return t;
@@ -2435,6 +2519,41 @@ function remList(){
     return '<tr><td class="'+(t.remind<=td?'warn':'')+'">🔔 '+md(t.remind)+'</td><td style="white-space:normal"><a href="#" data-open="'+t.id+'">'+esc(t.title)+'</a></td><td>'+(t.due?md(t.due):'')+'</td></tr>';
   }).join('')+'</tbody></table>':'<p>リマインド日が入っている未完了チケットはありません。</p>'),true);
 }
+/* ---- ひな形（よく作るチケットの型。子チケット込み）---- */
+function tplOf(t,depth){
+  var o={title:t.title}, mp={next:'next',pri:'priority',proj:'project',cat:'category',from:'from',to:'to',link:'link',memo:'memo',rpt:'repeat'}, k, kids;
+  for(k in mp) if(t[k]&&!(k==='pri'&&t[k]==='mid')) o[mp[k]]=t[k];
+  if(t.est) o.est=t.est;
+  kids=depth<5?S.tasks.filter(function(x){return x.parent===t.id;}).sort(function(a,b){return a.no-b.no;}):[];
+  if(kids.length) o.children=kids.map(function(x){return tplOf(x,depth+1);});
+  return o;
+}
+function tplCount(b){return 1+((b&&Array.isArray(b.children))?b.children.reduce(function(n,c){return n+tplCount(c);},0):0);}
+function tplSave(t){
+  if(!usable()) return;
+  if(S.meta.tpl.length>=50){flash('ひな形は50件までです。不要なものを削除してください');return;}
+  S.meta.tpl.push({name:t.title.slice(0,120),body:tplOf(t,0)}); touchMeta(); save();
+  flash('ひな形に登録しました（ツール → ひな形 から使えます）');
+}
+function tplMake(i){
+  var tp=S.meta.tpl[i], made={}, root=null; if(!tp||!usable()) return;
+  inboxC=[]; inOne(tp.body,0,-1);
+  inboxC.forEach(function(c,ix){
+    var t=inTask(c); t.status='todo'; t.doneAt=null;
+    if(c.pidx>=0&&made[c.pidx]){t.parent=made[c.pidx].id; t.proj=made[c.pidx].proj;} else { t.parent=''; if(!root){root=t; t.date=today();} }
+    if(t.proj&&!S.meta.projects[t.proj]){S.meta.projects[t.proj]={color:Object.keys(S.meta.projects).length%PC.length,code:''};touchMeta();}
+    S.tasks.push(t); made[ix]=t;
+  });
+  inboxC=[]; if(!root) return;
+  mdl.close(); commit(); flash('ひな形から '+Object.keys(made).length+' 件のチケットを作りました（Ctrl+Z で取り消せます）'); openEdit(root);
+}
+function tplOpen(){
+  var a=S.meta.tpl;
+  modal('<h2>ひな形</h2><p>よく作るチケットの型です。子チケットごと登録でき、「作る」を押すとまとめてチケットになります（日付と状態は入りません。作ったあと、親チケットの入力画面が開きます）。</p>'+
+    '<p>登録するには、元にしたいチケットを<b>右クリック →「ひな形として登録」</b>を選びます。</p>'+
+    (a.length?a.map(function(x,i){var n=tplCount(x.body); return '<div class="tplrow"><span class="nm">'+esc(x.name)+' <small>'+(n>1?'（子チケット込み '+n+' 件）':'（1件）')+'</small></span><button class="btn primary" data-x="tplmake" data-i="'+i+'">作る</button><button class="btn" data-x="tplren" data-i="'+i+'">名前を変える</button><button class="btn" data-x="tpldel" data-i="'+i+'">削除</button></div>';}).join('')
+      :'<p class="none">まだひな形はありません。</p>'),true);
+}
 function estOpen(){
   var rows=[], noEst=0, dE=0, dA=0, dN=0;
   S.tasks.forEach(function(t){
@@ -2444,7 +2563,7 @@ function estOpen(){
     rows.push({t:t,a:w.a,f:w.f,r:(w.a+w.f)/t.est});
   });
   rows.sort(function(x,y){return y.r-x.r||x.t.no-y.t.no;});
-  modal('<h2>見積と実績の比較</h2><p>実績は、予定表に置いた作業枠のうち<b>すでに過ぎた分</b>の合計です。今後は、これからの作業枠の合計です。行を押すとチケットを開きます。</p>'+
+  modal('<h2>見積と実績の比較</h2>'+loadBar()+'<p>実績は、予定表に置いた作業枠のうち<b>すでに過ぎた分</b>の合計です。今後は、これからの作業枠の合計です。行を押すとチケットを開きます。</p>'+
     (dN?'<p><b>完了したチケット '+dN+' 件</b>：見積の合計 '+hS(dE)+' に対して、実績は '+hS(dA)+'（見積の '+(Math.round(dA/dE*10)/10)+' 倍）でした。</p>':'<p>見積と作業枠の両方が入った完了チケットがまだないため、傾向は出せません。</p>')+
     (rows.length?'<table class="est"><thead><tr><th>チケット</th><th>状態</th><th class="n">見積</th><th class="n">実績</th><th class="n">今後</th><th class="n">差</th><th class="n">比率</th></tr></thead><tbody>'+
       rows.map(function(r){var df=r.a+r.f-r.t.est; return '<tr data-x="estedit" data-id="'+r.t.id+'" class="'+(df>0?'ov':'')+'"><td style="white-space:normal">'+esc(idStr(r.t)+'　'+r.t.title)+'</td><td>'+ST[r.t.status]+'</td><td class="n">'+hS(r.t.est)+'</td><td class="n">'+hS(r.a)+'</td><td class="n">'+(r.f?hS(r.f):'–')+'</td><td class="n r">'+(df>0?'+'+hS(df):df<0?'−'+hS(-df):'±0')+'</td><td class="n r">'+Math.round(r.r*100)+'%</td></tr>';}).join('')+'</tbody></table>'
@@ -2569,6 +2688,9 @@ $('mdlc').addEventListener('click',function(e){
   if(!x) return;
   if(x==='olopen'){var oe=ICS.ev[+el.getAttribute('data-k')]; if(oe) openLink(oe.web); return;}
   if(x==='oltask'){var ok2=+el.getAttribute('data-k'), od2=el.getAttribute('data-d'), om2=el.getAttribute('data-m'); mdl.close(); olTask(ok2,od2,om2); return;}
+  if(x==='tplmake'){tplMake(+el.getAttribute('data-i')); return;}
+  if(x==='tpldel'&&usable()){S.meta.tpl.splice(+el.getAttribute('data-i'),1); touchMeta(); save(); tplOpen(); return;}
+  if(x==='tplren'&&usable()){var tr=S.meta.tpl[+el.getAttribute('data-i')], tn=tr&&window.prompt('ひな形の名前',tr.name); if(tn&&tn.trim()){tr.name=tn.trim().slice(0,120); touchMeta(); save(); tplOpen();} return;}
   if(x==='repday'){var rn=+el.getAttribute('data-n'); rep.d=rn?ymd(addD(pd(rep.d),rn)):today(); daily(true); return;}
   if(x==='repcopy'){ if(navigator.clipboard) navigator.clipboard.writeText($('reptx').value).then(function(){flash('日報をコピーしました');},function(){$('reptx').select();}); else $('reptx').select(); return;}
   if(x==='aicopy'){ if(navigator.clipboard) navigator.clipboard.writeText($('aitx').value).then(function(){flash('説明文をコピーしました。AI のチャットに貼り付けてください');},function(){$('aitx').select();}); else $('aitx').select(); return; }
