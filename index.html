@@ -301,6 +301,17 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .grp h2[data-act=fold]{cursor:pointer;user-select:none;align-items:center}
 .grp h2 .fo{font-style:normal;color:#94a3b8;width:12px;display:inline-block}
 .grp.fold{margin-bottom:10px}
+.sgrp h3{font-size:12px;font-weight:700;color:#334155;margin:10px 2px 5px;padding-left:6px;border-left:3px solid #94a3b8;cursor:pointer;user-select:none;display:flex;gap:5px;align-items:center}
+.sgrp h3 i{font-style:normal;color:#94a3b8;width:10px}
+.sgrp h3 span{font-weight:400;color:#64748b}
+.sgrp.late h3{color:#be123c;border-color:#e11d48}
+.sgrp.today h3{color:#3730a3;border-color:#4f46e5}
+.sgrp.week h3{border-color:#0ea5e9}
+.side .card{padding:5px 8px;margin-bottom:4px}
+.side .card .rn,.side .card .ptag{display:none}
+.side .card .rmeta .chip{display:none}
+.side .card .rmeta .chip.due,.side .card .rmeta .chip.late,.side .card .rmeta .chip.nslot,.side .card .rmeta .chip.pl{display:inline-block}
+.side .card .rmeta:empty{display:none}
 .grp.over{outline:2px dashed #6366f1;outline-offset:4px;border-radius:6px}
 .grp .empty.slim{padding:4px 0 0 20px;font-size:12px;color:#94a3b8}
 .row[draggable]{cursor:grab}
@@ -660,10 +671,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.18.3';
+var APP_VER='1.19.0';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.19.0','2026-12-12',['予定表の左の一覧を、今日画面と同じ欄分け（期限切れ・持ち越し／今日やること／今週／来週以降／日付なし）に変更。見出しを押すと折りたためる','左の一覧のカードを簡易表示に（タイトルと期日・見積・枠なしの印だけ）。作業枠を置いてあるチケットは薄く表示']],
  ['1.18.3','2026-12-12',['予定表の左の一覧で、開始日が入っているだけのチケットまで薄く表示されていたのを修正：薄くするのは今日以降の作業枠を置いてあるチケットだけに（「左は未配置のみ」も同じ基準に）']],
  ['1.18.2','2026-12-12',['今日画面のドラッグ移動で、作業枠を勝手に外さないように変更：移動先より手前に作業枠があるときは「残す／外す／やめる」を確認。過去の作業枠（実績）には触らない']],
  ['1.18.1','2026-12-12',['今日画面でチケットをドラッグして欄を移せるように：「今日やること」「今週」「来週以降」「日付なし」「完了」へ落とすと、開始日や状態をそれに合わせて変更（Ctrl+Z で戻せる）']],
@@ -1439,6 +1451,14 @@ function colCards(a){
 }
 
 /* ---- 今日 ---- */
+/* 今日画面・予定表の左で使う欄分け：late / today / week / later / none */
+function grpOf(t,td,wkEnd){
+  var p=plan(t), key=p.next?p.next[0]:(t.due||(p.past?p.past[0]:''));
+  if(isLate(t)||(!p.next&&!t.due&&p.past)) return 'late';
+  if((p.next&&p.next[0]===td)||t.due===td||isRem(t)) return 'today';
+  if(!key) return 'none';
+  return key<=wkEnd?'week':'later';
+}
 function vToday(){
   var td=today(), wkEnd=ymd(addD(monday(new Date()),6));
   var g={late:[],today:[],week:[],later:[],none:[],done:[]};
@@ -1509,6 +1529,15 @@ function layout(evs){
   if(cl.length) flush();
   return out;
 }
+function sideGroups(pal,placed,td){
+  var wkEnd=ymd(addD(monday(new Date()),6)), g={late:[],today:[],week:[],later:[],none:[]}, h='';
+  pal.forEach(function(t){g[grpOf(t,td,wkEnd)].push(t);});
+  [['late','期限切れ・持ち越し'],['today','今日やること'],['week','今週'],['later','来週以降'],['none','日付なし']].forEach(function(d){
+    var a=g[d[0]], fo=!!S.fold['s_'+d[0]]; if(!a.length) return;
+    h+='<div class="sgrp '+d[0]+'"><h3 data-act="fold" data-g="s_'+d[0]+'" title="押すと折りたたむ／開く"><i>'+(fo?'▸':'▾')+'</i>'+d[1]+'<span>'+a.length+'</span></h3>'+(fo?'':a.map(function(t){return card(t,placed(t)?' placed':'');}).join(''))+'</div>';
+  });
+  return h||'<div class="empty">表示するチケットはありません。</div>';
+}
 function vCal(){
   var mob=MQ.matches, mode=S.calMode==='1'?'1':(S.calMode==='3'||mob)?'3':'week', now0=new Date(), days=[], td=today(), i, list=T(), mon, n;
   if(mode==='week'){            /* 週は日曜始まりで数え、土日を出すときは左端が日曜 */
@@ -1531,8 +1560,8 @@ function vCal(){
     (mode==='week'?'<label><input type="checkbox" id="wk" '+(S.weekend?'checked':'')+'> 土日も表示</label>':'')+'</div>'+loadBar();
   function placed(t){return t.slots.some(function(x){return x.date>=td;});}   /* 今日以降の作業枠があるものだけ「配置済み」 */
   var pal=list.filter(function(t){return t.status!=='done'&&!(S.unplaced&&placed(t));}).sort(cmp);
-  h+='<div class="cal"'+(mob?'':' style="grid-template-columns:'+(S.sideHide?'minmax(0,1fr)':S.sideW+'px 8px minmax(0,1fr)')+'"')+'>'+(S.sideHide&&!mob?'':'<aside class="side" data-drop="unsched"><h2>チケット（'+pal.length+'）</h2><p>右の時間割へドラッグすると作業枠を置けます。同じチケットを何度でも置けます。枠をここへ戻すと解除。薄い色は、今日以降の作業枠をすでに置いてあるチケットです。</p>'+
-    pal.map(function(t){return card(t,placed(t)?' placed':'');}).join('')+'</aside>'+(mob?'':'<div class="split" title="ドラッグで幅を変える"></div>'));
+  h+='<div class="cal"'+(mob?'':' style="grid-template-columns:'+(S.sideHide?'minmax(0,1fr)':S.sideW+'px 8px minmax(0,1fr)')+'"')+'>'+(S.sideHide&&!mob?'':'<aside class="side" data-drop="unsched"><h2>チケット（'+pal.length+'）</h2><p>右の時間割へドラッグすると作業枠を置けます。薄い色は作業枠を置いてあるチケット。枠をここへ戻すと解除。</p>'+
+    sideGroups(pal,placed,td)+'</aside>'+(mob?'':'<div class="split" title="ドラッグで幅を変える"></div>'));
   h+='<div class="calmain" id="calmain">';
   h+='<div class="crow chead" style="'+gc+'"><div></div>'+days.map(function(d){return '<div class="'+(d===td?'isToday':'')+'">'+md(d)+'</div>';}).join('')+'</div>';
   h+='<div class="crow allday" style="'+gc+'"><div class="gut" style="padding-top:8px">終日/〆</div>'+days.map(function(d){
