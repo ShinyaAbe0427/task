@@ -696,10 +696,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.20.4';
+var APP_VER='1.20.5';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.20.5','2026-12-14',['日報の「会議を入れる」で、件名に指定の言葉を含む予定を除けるように（初期値は「昼食、昼礼」。日報の画面の「除く予定」で変更でき、設定は記憶）']],
  ['1.20.4','2026-12-14',['チケットを予定表へドラッグして置いたときの作業枠の長さを、1時間から30分に変更']],
  ['1.20.3','2026-12-14',['予定表で作業枠を押して開いたとき、チケットの依頼元・依頼元リンク・次の一手・概要メモも表示するように（リンクは押すと開く）']],
  ['1.20.2','2026-12-12',['総点検での修正：親を完了にして「子チケットも完了にする」を選んだとき、繰り返しの子チケットの次回分が完了済みの親の下にできてしまうのを修正','AI などが tasks.json を直接書き換えて繰り返しチケットを完了にした場合も、読み込み時に次回分を作るように','AI に渡す説明文に、繰り返し（rpt）の項目を追記','スマホなど幅の狭い画面で、優先度・カテゴリのチェック欄が切れて見えないのを修正']],
@@ -830,7 +831,7 @@ function load(){
   var j=null; try{j=JSON.parse(localStorage.getItem(KEY));}catch(e){}
   if(!j||typeof j!=='object') j={};
   return {tasks:(Array.isArray(j.tasks)?j.tasks:[]).map(norm).filter(Boolean), deleted:(j.deleted&&typeof j.deleted==='object')?j.deleted:{}, meta:normMeta(j.meta),
-    hideDone:!!j.hideDone, fold:(j.fold&&typeof j.fold==='object')?j.fold:{}, doneDays:Math.max(1,Math.min(Math.round(+j.doneDays)||7,365)),
+    repEx:typeof j.repEx==='string'?j.repEx.slice(0,300):'昼食、昼礼', hideDone:!!j.hideDone, fold:(j.fold&&typeof j.fold==='object')?j.fold:{}, doneDays:Math.max(1,Math.min(Math.round(+j.doneDays)||7,365)),
     view:VIEWS.indexOf(j.view)>=0?j.view:'today', weekend:!!j.weekend, showDone:!!j.showDone, swim:j.v132?!!j.swim:true, compact:!!j.compact, unplaced:!!j.unplaced, calMode:(j.calMode==='3'||j.calMode==='1')?j.calMode:'week', calW:Math.max(0,Math.min(+j.calW||0,400)), calH:Math.max(32,Math.min(+j.calH||48,96)), sideW:Math.max(160,Math.min(+j.sideW||270,600)), sideHide:!!j.sideHide, hidePriv:!!j.hidePriv, cfg:normCfg(j.cfg), busyTint:j.busyTint!==false, showOl:j.showOl!==false, lastExport:j.lastExport||null, lastReview:typeof j.lastReview==='string'?j.lastReview:'', syncAt:+j.syncAt||0, loadAt:+j.loadAt||0, delAt:+j.delAt||0};
 }
 var S=load(), weekOff=0, dayOff=0, editing=null, drag=null, calScroll=null, CH={}, IDM={}, UN=[], RE=[], snap='[]', note='', noteT=null, newVer='', rzJust=false;
@@ -914,7 +915,7 @@ function nextWork(ds){var d=pd(ds),i=0; do{d=addD(d,1);i++;}while(S.cfg.days.ind
 function touchMeta(){S.meta.upd=Date.now();}
 function payload(){return {app:'taskkanri',version:3,saved:new Date().toISOString(),tasks:S.tasks,deleted:S.deleted,meta:S.meta};}
 function saveUI(){
-  var o={v132:true,hideDone:S.hideDone,fold:S.fold,doneDays:S.doneDays,view:S.view,weekend:S.weekend,showDone:S.showDone,swim:S.swim,compact:S.compact,unplaced:S.unplaced,lastReview:S.lastReview,calMode:S.calMode,calW:S.calW,calH:S.calH,sideW:S.sideW,sideHide:S.sideHide,hidePriv:S.hidePriv,cfg:S.cfg,busyTint:S.busyTint,showOl:S.showOl,lastExport:S.lastExport,syncAt:S.syncAt,loadAt:S.loadAt,delAt:S.delAt,
+  var o={v132:true,repEx:S.repEx,hideDone:S.hideDone,fold:S.fold,doneDays:S.doneDays,view:S.view,weekend:S.weekend,showDone:S.showDone,swim:S.swim,compact:S.compact,unplaced:S.unplaced,lastReview:S.lastReview,calMode:S.calMode,calW:S.calW,calH:S.calH,sideW:S.sideW,sideHide:S.sideHide,hidePriv:S.hidePriv,cfg:S.cfg,busyTint:S.busyTint,showOl:S.showOl,lastExport:S.lastExport,syncAt:S.syncAt,loadAt:S.loadAt,delAt:S.delAt,
     tasks:fh?[]:S.tasks,deleted:fh?{}:S.deleted,meta:fh?newMeta():S.meta};
   try{localStorage.setItem(KEY,JSON.stringify(o));mem.fail=false;}catch(e){mem.fail=true;}
 }
@@ -2795,7 +2796,8 @@ var rep={d:'',ol:false,iss:false};
 function repText(){
   var d=rep.d, nd=nextWork(d), out=[], B='・', tom=ymd(addD(pd(d),1));
   function mins(t,ds){var n=0; t.slots.forEach(function(x){ if(x.date===ds) n+=x.dur; }); return n;}
-  function meet(ds){ return icsOn(ds).filter(function(o){var ev=ICS.ev[o.k]; return !o.all&&!o.free&&!(ev&&ev.priv);}).sort(function(a,b){return a.s-b.s;}).map(function(o){return toHM(o.s)+'–'+toHM(Math.min(o.e,1439))+' '+o.sum;}); }
+  var exw=S.repEx.split(/[,、\n]/).map(function(x){return x.trim().toLowerCase();}).filter(Boolean);   /* 件名にこの言葉を含む予定は日報に入れない */
+  function meet(ds){ return icsOn(ds).filter(function(o){var ev=ICS.ev[o.k], nm=String(o.sum||'').toLowerCase(); return !o.all&&!o.free&&!(ev&&ev.priv)&&!exw.some(function(w){return nm.indexOf(w)>=0;});}).sort(function(a,b){return a.s-b.s;}).map(function(o){return toHM(o.s)+'–'+toHM(Math.min(o.e,1439))+' '+o.sum;}); }
   /* items=[[チケット,行の文字]] をプロジェクトごとに出す */
   function groups(items,extra){
     var by={}, names=[], n=0;
@@ -2844,13 +2846,15 @@ function daily(keep){
   modal('<h2>📝 日報</h2><p>プロジェクトごとに、その日の実績と次の勤務日の予定を並べます。金曜など週の最後の勤務日は、来週の予定も付けます。下の欄は書き足せます。</p>'+
     '<div class="reprow"><button class="btn" data-x="repday" data-n="-1" title="前の日">‹</button><input type="date" id="repd" value="'+rep.d+'"><button class="btn" data-x="repday" data-n="1" title="次の日">›</button><button class="btn" data-x="repday" data-n="0">今日</button>'+
     '<label><input type="checkbox" id="repol"'+(rep.ol?' checked':'')+'> 会議（Outlook の予定）を入れる</label>'+
+    (rep.ol?'<label title="件名にこの言葉を含む予定は、日報の会議に入れません。「、」か「,」で区切って複数書けます">除く予定 <input id="repex" value="'+esc(S.repEx)+'" placeholder="例：昼食、昼礼" style="width:200px"></label>':'')+
     '<label><input type="checkbox" id="repiss"'+(rep.iss?' checked':'')+'> 期限超過・待ち・停滞を付ける</label></div>'+
     '<textarea id="reptx" rows="18">'+esc(repText())+'</textarea>'+
     '<div class="acts"><button class="btn primary" data-x="repcopy">コピー</button><span class="sp"></span><span style="font-size:12px;color:var(--muted)">会議を入れる場合も、非公開・空き／仮・終日の予定は入れません</span></div>',true);
 }
 $('mdlc').addEventListener('click',function(e){var r=e.target.closest('tr[data-x=estedit]'), t=r&&byId(r.getAttribute('data-id')); if(t){mdl.close();openEdit(t);}});
 $('mdlc').addEventListener('change',function(e){
-  var id=e.target.id; if(id!=='repd'&&id!=='repol'&&id!=='repiss') return;
+  var id=e.target.id; if(id!=='repd'&&id!=='repol'&&id!=='repiss'&&id!=='repex') return;
+  if(id==='repex'){S.repEx=e.target.value.slice(0,300); saveUI();}
   if(id==='repd'&&RE_D.test(e.target.value)) rep.d=e.target.value;
   if(id==='repol') rep.ol=e.target.checked;
   if(id==='repiss') rep.iss=e.target.checked;
