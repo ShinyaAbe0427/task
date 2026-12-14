@@ -696,10 +696,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.20.3';
+var APP_VER='1.20.4';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.20.4','2026-12-14',['チケットを予定表へドラッグして置いたときの作業枠の長さを、1時間から30分に変更']],
  ['1.20.3','2026-12-14',['予定表で作業枠を押して開いたとき、チケットの依頼元・依頼元リンク・次の一手・概要メモも表示するように（リンクは押すと開く）']],
  ['1.20.2','2026-12-12',['総点検での修正：親を完了にして「子チケットも完了にする」を選んだとき、繰り返しの子チケットの次回分が完了済みの親の下にできてしまうのを修正','AI などが tasks.json を直接書き換えて繰り返しチケットを完了にした場合も、読み込み時に次回分を作るように','AI に渡す説明文に、繰り返し（rpt）の項目を追記','スマホなど幅の狭い画面で、優先度・カテゴリのチェック欄が切れて見えないのを修正']],
  ['1.20.1','2026-12-12',['JIRA 取り込みの重複対策を強化：キーの大文字・小文字の違いを同じ課題として扱う、確認画面を開いている間の二重取り込みを防止、2台の PC で別々に取り込んで同じ課題が2つできた場合は自動で1つにまとめる','アプリで削除した JIRA 課題は、次の取り込みで作り直さないように変更（確認画面から解除できる）']],
@@ -2521,9 +2522,9 @@ main.addEventListener('drop',function(e){
     if(sl) t.slots=t.slots.filter(function(s){return s!==sl;}); else t.date='';
   }else if(kind==='time'){
     var r=z.getBoundingClientRect(), m=START*60+Math.round((e.clientY-r.top-drag.grab)/H*2)*30;
-    m=Math.max(START*60,Math.min(m,END*60-30,1440-(sl?sl.dur:60)));      /* 24:00 を越えない位置に置く */
+    m=Math.max(START*60,Math.min(m,END*60-30,1440-(sl?sl.dur:30)));      /* 24:00 を越えない位置に置く */
     if(sl){sl.date=d;sl.start=toHM(m);}
-    else{t.slots.push({id:uid(),date:d,start:toHM(m),dur:60,memo:''}); if(t.date===d) t.date='';}
+    else{t.slots.push({id:uid(),date:d,start:toHM(m),dur:30,memo:''}); if(t.date===d) t.date='';}
   }
   t.upd=Date.now(); drag=null; commit();
 });
