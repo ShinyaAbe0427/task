@@ -337,6 +337,11 @@ li.kidr::before{content:'';position:absolute;left:-12px;top:0;height:50%;width:9
 .row[draggable]{cursor:grab}
 .grp h2 .dd{margin:0 0 0 10px;font-weight:400;font-size:12px;color:#64748b;display:inline-flex;gap:4px;align-items:center;cursor:default}
 .grp h2 .dd input{width:58px;padding:1px 4px;font-size:12px}
+.slinfo{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:13px;display:grid;gap:6px}
+.slinfo>div{display:grid;grid-template-columns:92px 1fr;gap:8px;align-items:start}
+.slinfo b{font-size:12px;font-weight:600;color:#64748b}
+.slinfo a{color:#4338ca;overflow-wrap:anywhere}
+.slinfo .mm{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
 .chip.nslot{background:#fff7ed;color:#c2410c;outline:1px dashed #ea580c;cursor:pointer}
 .chip.rpt{background:#ecfeff;color:#0e7490}
 .loadbar{font-size:12px;color:#475569;margin:-4px 0 10px}
@@ -691,10 +696,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.20.2';
+var APP_VER='1.20.3';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.20.3','2026-12-14',['予定表で作業枠を押して開いたとき、チケットの依頼元・依頼元リンク・次の一手・概要メモも表示するように（リンクは押すと開く）']],
  ['1.20.2','2026-12-12',['総点検での修正：親を完了にして「子チケットも完了にする」を選んだとき、繰り返しの子チケットの次回分が完了済みの親の下にできてしまうのを修正','AI などが tasks.json を直接書き換えて繰り返しチケットを完了にした場合も、読み込み時に次回分を作るように','AI に渡す説明文に、繰り返し（rpt）の項目を追記','スマホなど幅の狭い画面で、優先度・カテゴリのチェック欄が切れて見えないのを修正']],
  ['1.20.1','2026-12-12',['JIRA 取り込みの重複対策を強化：キーの大文字・小文字の違いを同じ課題として扱う、確認画面を開いている間の二重取り込みを防止、2台の PC で別々に取り込んで同じ課題が2つできた場合は自動で1つにまとめる','アプリで削除した JIRA 課題は、次の取り込みで作り直さないように変更（確認画面から解除できる）']],
  ['1.20.0','2026-12-12',['ボードの完了がたまらないように：完了の列は「過去○日分」だけ表示（今日画面と共通の設定、初期値7日。それより前は件数だけ表示）','「完了の列を隠す」を追加：未着手・進行中・待ちの3列だけにして広く使える']],
@@ -2225,8 +2231,12 @@ $('mdlc').addEventListener('click',function(e){var b=e.target.closest('[data-rv]
 var slotEd=null;
 function editSlot(t,sl){
   slotEd={t:t,sl:sl};
-  modal('<h2>作業枠の編集</h2><p>'+esc(t.title)+'</p><div class="three"><label>日付<input type="date" id="se-d" value="'+sl.date+'"></label><label>開始<input type="time" id="se-s" step="900" value="'+sl.start+'"></label><label>終了<input type="time" id="se-e" step="900" value="'+toHM(Math.min(toMin(sl.start)+sl.dur,24*60-1))+'"></label></div>'+
-    '<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">メモ<input id="se-m" value="'+esc(sl.memo)+'"></label>'+
+  var info=(t.from?'<div><b>依頼元</b>'+esc(t.from)+'</div>':'')+
+    (t.link?'<div><b>依頼元リンク</b>'+(linkOk(t.link)?'<a href="'+esc(t.link)+'" target="_blank" rel="noopener noreferrer">'+esc(t.link)+'</a>':esc(t.link))+'</div>':'')+
+    (t.next&&t.status!=='done'?'<div><b>次の一手</b>'+esc(t.next)+'</div>':'')+
+    (t.memo?'<div><b>概要・メモ</b><span class="mm">'+esc(t.memo)+'</span></div>':'');
+  modal('<h2>作業枠の編集</h2><p><span class="tid">'+idStr(t)+'</span> '+esc(t.title)+'</p>'+(info?'<div class="slinfo">'+info+'</div>':'')+'<div class="three"><label>日付<input type="date" id="se-d" value="'+sl.date+'"></label><label>開始<input type="time" id="se-s" step="900" value="'+sl.start+'"></label><label>終了<input type="time" id="se-e" step="900" value="'+toHM(Math.min(toMin(sl.start)+sl.dur,24*60-1))+'"></label></div>'+
+    '<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">この枠のメモ<input id="se-m" value="'+esc(sl.memo)+'"></label>'+
     '<div class="acts"><button class="btn danger" data-se="del">この枠を外す</button><button class="btn" data-se="open">チケットを開く</button><span class="sp"></span><button class="btn primary" data-se="save">保存</button></div>');
 }
 
