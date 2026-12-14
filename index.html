@@ -698,10 +698,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.21.1';
+var APP_VER='1.21.2';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.21.2','2026-12-14',['日報：仮の予定は会議に入れない動きに戻した']],
  ['1.21.1','2026-12-14',['日報：項目の間の空白行をなくした','日報：会議に「仮の予定」も入れるように変更（「（仮）」と表示）。まだ返事をしていない明日の会議が抜けていたため']],
  ['1.21.0','2026-12-14',['「今日の分は完了」を追加：何日かに分けて進めるチケットで、今日の分が終わったら押すと、チケットは完了にせず今日の欄から外して次の作業日の欄へ移す（今日画面のボタン、または右クリック。札を押すか Ctrl+Z で取り消し）']],
  ['1.20.5','2026-12-14',['日報の「会議を入れる」で、件名に指定の言葉を含む予定を除けるように（初期値は「昼食、昼礼」。日報の画面の「除く予定」で変更でき、設定は記憶）']],
@@ -2813,7 +2814,7 @@ function repText(){
   var d=rep.d, nd=nextWork(d), out=[], B='・', tom=ymd(addD(pd(d),1));
   function mins(t,ds){var n=0; t.slots.forEach(function(x){ if(x.date===ds) n+=x.dur; }); return n;}
   var exw=S.repEx.split(/[,、\n]/).map(function(x){return x.trim().toLowerCase();}).filter(Boolean);   /* 件名にこの言葉を含む予定は日報に入れない */
-  function meet(ds){ return icsOn(ds).filter(function(o){var ev=ICS.ev[o.k], nm=String(o.sum||'').toLowerCase(); return !o.all&&(!o.free||o.tent)&&!(ev&&ev.priv)&&!exw.some(function(w){return nm.indexOf(w)>=0;});}).sort(function(a,b){return a.s-b.s;}).map(function(o){return toHM(o.s)+'–'+toHM(Math.min(o.e,1439))+' '+o.sum+(o.tent?'（仮）':'');}); }
+  function meet(ds){ return icsOn(ds).filter(function(o){var ev=ICS.ev[o.k], nm=String(o.sum||'').toLowerCase(); return !o.all&&!o.free&&!(ev&&ev.priv)&&!exw.some(function(w){return nm.indexOf(w)>=0;});}).sort(function(a,b){return a.s-b.s;}).map(function(o){return toHM(o.s)+'–'+toHM(Math.min(o.e,1439))+' '+o.sum;}); }
   /* items=[[チケット,行の文字]] をプロジェクトごとに出す */
   function groups(items,extra){
     var by={}, names=[], n=0;
@@ -2865,7 +2866,7 @@ function daily(keep){
     (rep.ol?'<label title="件名にこの言葉を含む予定は、日報の会議に入れません。「、」か「,」で区切って複数書けます">除く予定 <input id="repex" value="'+esc(S.repEx)+'" placeholder="例：昼食、昼礼" style="width:200px"></label>':'')+
     '<label><input type="checkbox" id="repiss"'+(rep.iss?' checked':'')+'> 期限超過・待ち・停滞を付ける</label></div>'+
     '<textarea id="reptx" rows="18">'+esc(repText())+'</textarea>'+
-    '<div class="acts"><button class="btn primary" data-x="repcopy">コピー</button><span class="sp"></span><span style="font-size:12px;color:var(--muted)">会議は各欄の一番下に入ります。非公開・空き・終日の予定は入れません（仮の予定は「（仮）」付きで入ります）</span></div>',true);
+    '<div class="acts"><button class="btn primary" data-x="repcopy">コピー</button><span class="sp"></span><span style="font-size:12px;color:var(--muted)">会議は各欄の一番下に入ります。非公開・空き・仮・終日の予定は入れません</span></div>',true);
 }
 $('mdlc').addEventListener('click',function(e){var r=e.target.closest('tr[data-x=estedit]'), t=r&&byId(r.getAttribute('data-id')); if(t){mdl.close();openEdit(t);}});
 $('mdlc').addEventListener('change',function(e){
