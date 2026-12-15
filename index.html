@@ -698,10 +698,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.21.2';
+var APP_VER='1.21.3';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.21.3','2026-12-15',['日報：子チケットは「親 ＞ 子」の形で親チケットも分かるように','日報：予定の「（期日）」の表記をなくした（完了・継続・待ちはそのまま）']],
  ['1.21.2','2026-12-14',['日報：仮の予定は会議に入れない動きに戻した']],
  ['1.21.1','2026-12-14',['日報：項目の間の空白行をなくした','日報：会議に「仮の予定」も入れるように変更（「（仮）」と表示）。まだ返事をしていない明日の会議が抜けていたため']],
  ['1.21.0','2026-12-14',['「今日の分は完了」を追加：何日かに分けて進めるチケットで、今日の分が終わったら押すと、チケットは完了にせず今日の欄から外して次の作業日の欄へ移す（今日画面のボタン、または右クリック。札を押すか Ctrl+Z で取り消し）']],
@@ -2813,6 +2814,7 @@ var rep={d:'',ol:false,iss:false};
 function repText(){
   var d=rep.d, nd=nextWork(d), out=[], B='・', tom=ymd(addD(pd(d),1));
   function mins(t,ds){var n=0; t.slots.forEach(function(x){ if(x.date===ds) n+=x.dur; }); return n;}
+  function pnm(t){var a=[t.title], p=byId(t.parent), i=0; while(p&&i<3){a.unshift(p.title); p=byId(p.parent); i++;} return a.join(' ＞ ');}   /* 親チケット ＞ 子チケット */
   var exw=S.repEx.split(/[,、\n]/).map(function(x){return x.trim().toLowerCase();}).filter(Boolean);   /* 件名にこの言葉を含む予定は日報に入れない */
   function meet(ds){ return icsOn(ds).filter(function(o){var ev=ICS.ev[o.k], nm=String(o.sum||'').toLowerCase(); return !o.all&&!o.free&&!(ev&&ev.priv)&&!exw.some(function(w){return nm.indexOf(w)>=0;});}).sort(function(a,b){return a.s-b.s;}).map(function(o){return toHM(o.s)+'–'+toHM(Math.min(o.e,1439))+' '+o.sum;}); }
   /* items=[[チケット,行の文字]] をプロジェクトごとに出す */
@@ -2828,10 +2830,10 @@ function repText(){
   var done=S.tasks.filter(function(t){return doneDay(t)===d;}).sort(function(a,b){return (a.doneAt||0)-(b.doneAt||0);});
   var work=S.tasks.filter(function(t){return doneDay(t)!==d&&(mins(t,d)>0||(t.date===d&&t.status==='doing'));}).sort(cmp);
   out.push('日報 '+d.replace(/-/g,'/'));
-  groups(done.map(function(t){return [t,t.title+'（完了）'];}).concat(work.map(function(t){return [t,t.title+'（'+(t.status==='done'?'完了':t.status==='wait'?'待ち':'継続')+'）'];})),rep.ol?meet(d):null);
+  groups(done.map(function(t){return [t,pnm(t)+'（完了）'];}).concat(work.map(function(t){return [t,pnm(t)+'（'+(t.status==='done'?'完了':t.status==='wait'?'待ち':'継続')+'）'];})),rep.ol?meet(d):null);
   out.push('＝＝＝＝＝＝');
   out.push(nd===tom?'明日の予定':WD[pd(nd).getDay()]+'曜日の予定');
-  groups(S.tasks.filter(function(t){return t.status!=='done'&&onDay(t,nd);}).sort(cmp).map(function(t){return [t,t.title+(t.due===nd?'（期日）':'')];}),rep.ol?meet(nd):null);
+  groups(S.tasks.filter(function(t){return t.status!=='done'&&onDay(t,nd);}).sort(cmp).map(function(t){return [t,pnm(t)];}),rep.ol?meet(nd):null);
   /* 次の勤務日が来週になるとき（金曜など）は、来週1週間の予定も出す */
   var mon=monday(pd(d)), nm=addD(mon,7);
   if(pd(nd).getTime()>=nm.getTime()){
@@ -2842,7 +2844,8 @@ function repText(){
       S.tasks.filter(function(t){return t.status!=='done';}).sort(cmp).forEach(function(t){
         var hit=days.filter(function(ds){return mins(t,ds)>0||t.date===ds;}), due=(t.due>=days[0]&&t.due<=ymd(addD(nm,6)))?t.due:'';
         if(!hit.length&&!due) return;
-        items.push([t,t.title+'（'+(hit.length?hit.map(function(ds){return WD[pd(ds).getDay()];}).join('・'):'')+(due?(hit.length?'、':'')+'期日 '+md(due):'')+'）']);
+        if(due&&hit.indexOf(due)<0){hit.push(due);hit.sort();}
+        items.push([t,pnm(t)+'（'+hit.map(function(ds){return WD[pd(ds).getDay()];}).join('・')+'）']);
       });
       groups(items,null);
     }
@@ -2850,9 +2853,9 @@ function repText(){
   if(rep.iss){
     var iss=[];
     S.tasks.filter(function(t){return t.status!=='done';}).sort(cmp).forEach(function(t){
-      if(t.due&&t.due<d) iss.push(B+'【期限超過】'+t.title+'　期日 '+md(t.due));
-      else if(t.status==='wait') iss.push(B+'【待ち】'+t.title+(t.next?'　'+t.next:''));
-      else if(isStall(t)) iss.push(B+'【停滞】'+t.title+'　'+isStall(t)+'日更新なし');
+      if(t.due&&t.due<d) iss.push(B+'【期限超過】'+pnm(t)+'　期日 '+md(t.due));
+      else if(t.status==='wait') iss.push(B+'【待ち】'+pnm(t)+(t.next?'　'+t.next:''));
+      else if(isStall(t)) iss.push(B+'【停滞】'+pnm(t)+'　'+isStall(t)+'日更新なし');
     });
     out.push('＝＝＝＝＝＝','課題・連絡事項'); (iss.length?iss:[B+'特になし']).forEach(function(l){out.push(l);}); out.push('');
   }
