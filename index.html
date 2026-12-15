@@ -698,10 +698,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.21.3';
+var APP_VER='1.21.4';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.21.4','2026-12-15',['日報：親子関係を「親 ＞ 子」ではなく、親の下に改行して字下げする形に変更']],
  ['1.21.3','2026-12-15',['日報：子チケットは「親 ＞ 子」の形で親チケットも分かるように','日報：予定の「（期日）」の表記をなくした（完了・継続・待ちはそのまま）']],
  ['1.21.2','2026-12-14',['日報：仮の予定は会議に入れない動きに戻した']],
  ['1.21.1','2026-12-14',['日報：項目の間の空白行をなくした','日報：会議に「仮の予定」も入れるように変更（「（仮）」と表示）。まだ返事をしていない明日の会議が抜けていたため']],
@@ -2814,15 +2815,27 @@ var rep={d:'',ol:false,iss:false};
 function repText(){
   var d=rep.d, nd=nextWork(d), out=[], B='・', tom=ymd(addD(pd(d),1));
   function mins(t,ds){var n=0; t.slots.forEach(function(x){ if(x.date===ds) n+=x.dur; }); return n;}
-  function pnm(t){var a=[t.title], p=byId(t.parent), i=0; while(p&&i<3){a.unshift(p.title); p=byId(p.parent); i++;} return a.join(' ＞ ');}   /* 親チケット ＞ 子チケット */
+  function pnm(t){var p=byId(t.parent); return t.title+(p?'（親：'+p.title+'）':'');}
   var exw=S.repEx.split(/[,、\n]/).map(function(x){return x.trim().toLowerCase();}).filter(Boolean);   /* 件名にこの言葉を含む予定は日報に入れない */
   function meet(ds){ return icsOn(ds).filter(function(o){var ev=ICS.ev[o.k], nm=String(o.sum||'').toLowerCase(); return !o.all&&!o.free&&!(ev&&ev.priv)&&!exw.some(function(w){return nm.indexOf(w)>=0;});}).sort(function(a,b){return a.s-b.s;}).map(function(o){return toHM(o.s)+'–'+toHM(Math.min(o.e,1439))+' '+o.sum;}); }
   /* items=[[チケット,行の文字]] をプロジェクトごとに出す */
+  /* items=[[チケット,後ろに付ける文字]] をプロジェクトごとに出す。子チケットは親の下に改行して字下げ（親が対象外でも、見出しとして親の名前を出す） */
+  function tree(list){
+    var nodes={}, roots=[], lines=[];
+    function node(t){ if(!nodes[t.id]) nodes[t.id]={t:t,suf:null,kids:[],in:false}; return nodes[t.id]; }
+    list.forEach(function(it){
+      var n=node(it[0]), c=n, p, i=0; n.suf=it[1];
+      while(!c.in&&i<4){ c.in=true; p=byId(c.t.parent); if(!p||p.id===c.t.id){roots.push(c);break;} p=node(p); p.kids.push(c); c=p; i++; }
+      if(i>=4&&!c.in){c.in=true;roots.push(c);}
+    });
+    (function walk(a,d){a.forEach(function(n){lines.push(new Array(d+1).join('　')+B+n.t.title+(n.suf||'')); walk(n.kids,d+1);});})(roots,0);
+    return lines;
+  }
   function groups(items,extra){
     var by={}, names=[], n=0;
-    items.forEach(function(it){var k=it[0].proj||''; if(!by[k]){by[k]=[];names.push(k);} by[k].push(it[1]);});
-    projects().concat(['']).forEach(function(k){ if(!by[k]) return; out.push('■'+(k||'その他')); by[k].forEach(function(l){out.push(B+l);}); n++; });
-    names.forEach(function(k){ if(k&&projects().indexOf(k)<0){out.push('■'+k); by[k].forEach(function(l){out.push(B+l);}); n++;} });
+    items.forEach(function(it){var k=it[0].proj||''; if(!by[k]){by[k]=[];names.push(k);} by[k].push(it);});
+    projects().concat(['']).forEach(function(k){ if(!by[k]) return; out.push('■'+(k||'その他')); tree(by[k]).forEach(function(l){out.push(l);}); n++; });
+    names.forEach(function(k){ if(k&&projects().indexOf(k)<0){out.push('■'+k); tree(by[k]).forEach(function(l){out.push(l);}); n++;} });
     if(extra&&extra.length){out.push('■会議'); extra.forEach(function(l){out.push(B+l);}); n++;}
     if(!n) out.push('（なし）');
   }
@@ -2830,10 +2843,10 @@ function repText(){
   var done=S.tasks.filter(function(t){return doneDay(t)===d;}).sort(function(a,b){return (a.doneAt||0)-(b.doneAt||0);});
   var work=S.tasks.filter(function(t){return doneDay(t)!==d&&(mins(t,d)>0||(t.date===d&&t.status==='doing'));}).sort(cmp);
   out.push('日報 '+d.replace(/-/g,'/'));
-  groups(done.map(function(t){return [t,pnm(t)+'（完了）'];}).concat(work.map(function(t){return [t,pnm(t)+'（'+(t.status==='done'?'完了':t.status==='wait'?'待ち':'継続')+'）'];})),rep.ol?meet(d):null);
+  groups(done.map(function(t){return [t,'（完了）'];}).concat(work.map(function(t){return [t,'（'+(t.status==='done'?'完了':t.status==='wait'?'待ち':'継続')+'）'];})),rep.ol?meet(d):null);
   out.push('＝＝＝＝＝＝');
   out.push(nd===tom?'明日の予定':WD[pd(nd).getDay()]+'曜日の予定');
-  groups(S.tasks.filter(function(t){return t.status!=='done'&&onDay(t,nd);}).sort(cmp).map(function(t){return [t,pnm(t)];}),rep.ol?meet(nd):null);
+  groups(S.tasks.filter(function(t){return t.status!=='done'&&onDay(t,nd);}).sort(cmp).map(function(t){return [t,''];}),rep.ol?meet(nd):null);
   /* 次の勤務日が来週になるとき（金曜など）は、来週1週間の予定も出す */
   var mon=monday(pd(d)), nm=addD(mon,7);
   if(pd(nd).getTime()>=nm.getTime()){
@@ -2845,7 +2858,7 @@ function repText(){
         var hit=days.filter(function(ds){return mins(t,ds)>0||t.date===ds;}), due=(t.due>=days[0]&&t.due<=ymd(addD(nm,6)))?t.due:'';
         if(!hit.length&&!due) return;
         if(due&&hit.indexOf(due)<0){hit.push(due);hit.sort();}
-        items.push([t,pnm(t)+'（'+hit.map(function(ds){return WD[pd(ds).getDay()];}).join('・')+'）']);
+        items.push([t,'（'+hit.map(function(ds){return WD[pd(ds).getDay()];}).join('・')+'）']);
       });
       groups(items,null);
     }
