@@ -722,10 +722,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.24.0';
+var APP_VER='1.24.1';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.24.1','2026-12-21',['右ドラッグで画面（タブ）を切り替え：右ボタンを押したまま右へ動かすと次の画面、左へ動かすと前の画面（今日 → ボード → 予定表 → ツリー → 一覧）']],
  ['1.24.0','2026-12-21',['「今日やること」の選び方を変更：開始日が今日なだけでは入れないようにした（期日が今日／リマインド日が来ている／今日の作業枠がある、のどれかで入る）','「📌 今日やる」を追加：作業枠を置かずに今日の欄へ入れたいときの印。今日の欄へドラッグ、右クリック、上の入力欄で「今日」を選んで追加したときに付く（その日だけ有効）']],
  ['1.23.0','2026-12-18',['チケットにコメントを追加：入力画面の「コメント」欄で、経過や確認結果を日時つきで書き足せる（Ctrl+Enter で追加、× で削除）。カードに件数を表示し、検索の対象にもなる。予定表で作業枠を開いたときも最新3件を表示']],
  ['1.22.0','2026-12-15',['作業枠に「実施済み ✓」を追加：予定表の枠の ✓ を押す、または枠を開いて「実施した」にチェック。チケットは完了にならない。実際の時間が枠の長さと違うときは別に記録できる','実績の数え方を変更：時刻を過ぎた枠ではなく、✓ を付けた枠だけを実績として数える（見積と実績の比較・カードの表示も同じ）。✓ のない過去の枠は点線で「未実施」と分かるように','日報：各チケットの後ろにその日の実施時間、一番下に本日の実施時間の合計を表示']],
@@ -2567,6 +2568,22 @@ main.addEventListener('dragover',function(e){
   if(z!==lastOver){clearOver();z.classList.add('over');lastOver=z;}
 });
 main.addEventListener('dragend',function(){clearOver();drag=null;});
+/* 右ボタンを押したまま左右にドラッグすると、画面（タブ）を切り替える。右へ＝次のタブ、左へ＝前のタブ */
+var gest=null, gestBlock=0;
+document.addEventListener('mousedown',function(e){ gest=(e.button===2&&!document.querySelector('dialog[open]'))?{x:e.clientX,y:e.clientY,go:0}:null; },true);
+document.addEventListener('mousemove',function(e){
+  if(!gest) return; if(!(e.buttons&2)){gest=null;return;}
+  var dx=e.clientX-gest.x, dy=e.clientY-gest.y;
+  if(Math.abs(dx)>=70&&Math.abs(dx)>Math.abs(dy)*1.5){ if(!gest.go) hidePop(); gest.go=dx>0?1:-1; }
+  else if(gest.go&&Math.abs(dx)<30) gest.go=0;   /* 戻したら取り消し */
+},true);
+document.addEventListener('mouseup',function(e){
+  if(e.button!==2||!gest) return; var go=gest.go; gest=null; if(!go) return;
+  gestBlock=Date.now(); hidePop();
+  var i=VIEWS.indexOf(S.view)+go; if(i<0||i>=VIEWS.length){flash(go>0?'いちばん右の画面です':'いちばん左の画面です');return;}
+  setView(VIEWS[i]);
+},true);
+document.addEventListener('contextmenu',function(e){ if((gest&&gest.go)||Date.now()-gestBlock<400){e.preventDefault();e.stopPropagation();} },true);
 main.addEventListener('keydown',function(e){ if(e.target.id==='npj'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();addProj();} });
 main.addEventListener('drop',function(e){
   var z=dropT(e); if(!z||!drag) return; e.preventDefault();
@@ -2990,7 +3007,7 @@ function aiRules(){
     '<p style="margin-top:10px">AI がファイルを書き換えると、このアプリは1分以内に読み直します。AI が形式を壊した場合に備えて、1日1回分のバックアップが「ファイル → バックアップ管理・復元」に残っています。AI がファイルを編集できない環境では、説明文の「方法B」に沿って、受信箱に貼り付ける JSON を出してくれます。</p>',true);
 }
 function keys(){
-  modal('<h2>ショートカット一覧</h2><table><tbody>'+[['N','新規チケット（詳細入力）'],['R','振り返りを始める（振り返り中は 1〜6・S・E）'],['J','JSON でチケットを追加'],['D','日報を作る'],['/','検索欄へ移動'],['1 〜 5','今日／ボード／予定表／ツリー／一覧'],['Ctrl + Z ／ Ctrl + Y','元に戻す／やり直す'],['Ctrl + S','今すぐ保存'],['Ctrl + Shift + S','新しいファイルに保存'],['Ctrl + O','JSON ファイルを開く'],['右クリック','チケットのメニュー（状態・優先度・リマインド）'],['Esc','画面やメニューを閉じる']]
+  modal('<h2>ショートカット一覧</h2><table><tbody>'+[['N','新規チケット（詳細入力）'],['R','振り返りを始める（振り返り中は 1〜6・S・E）'],['J','JSON でチケットを追加'],['D','日報を作る'],['右ドラッグ','右ボタンを押したまま左右に動かすと、画面（タブ）を切り替え'],['/','検索欄へ移動'],['1 〜 5','今日／ボード／予定表／ツリー／一覧'],['Ctrl + Z ／ Ctrl + Y','元に戻す／やり直す'],['Ctrl + S','今すぐ保存'],['Ctrl + Shift + S','新しいファイルに保存'],['Ctrl + O','JSON ファイルを開く'],['右クリック','チケットのメニュー（状態・優先度・リマインド）'],['Esc','画面やメニューを閉じる']]
     .map(function(r){return '<tr><td><kbd>'+r[0]+'</kbd></td><td>'+r[1]+'</td></tr>';}).join('')+'</tbody></table>');
 }
 function changelog(){
