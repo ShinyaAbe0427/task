@@ -722,10 +722,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.24.1';
+var APP_VER='1.24.2';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.24.2','2026-12-21',['右ドラッグの画面切り替えを端でつなげた：一覧でさらに右へ動かすと今日に戻る（今日で左へ動かすと一覧へ）']],
  ['1.24.1','2026-12-21',['右ドラッグで画面（タブ）を切り替え：右ボタンを押したまま右へ動かすと次の画面、左へ動かすと前の画面（今日 → ボード → 予定表 → ツリー → 一覧）']],
  ['1.24.0','2026-12-21',['「今日やること」の選び方を変更：開始日が今日なだけでは入れないようにした（期日が今日／リマインド日が来ている／今日の作業枠がある、のどれかで入る）','「📌 今日やる」を追加：作業枠を置かずに今日の欄へ入れたいときの印。今日の欄へドラッグ、右クリック、上の入力欄で「今日」を選んで追加したときに付く（その日だけ有効）']],
  ['1.23.0','2026-12-18',['チケットにコメントを追加：入力画面の「コメント」欄で、経過や確認結果を日時つきで書き足せる（Ctrl+Enter で追加、× で削除）。カードに件数を表示し、検索の対象にもなる。予定表で作業枠を開いたときも最新3件を表示']],
@@ -2580,8 +2581,7 @@ document.addEventListener('mousemove',function(e){
 document.addEventListener('mouseup',function(e){
   if(e.button!==2||!gest) return; var go=gest.go; gest=null; if(!go) return;
   gestBlock=Date.now(); hidePop();
-  var i=VIEWS.indexOf(S.view)+go; if(i<0||i>=VIEWS.length){flash(go>0?'いちばん右の画面です':'いちばん左の画面です');return;}
-  setView(VIEWS[i]);
+  setView(VIEWS[(VIEWS.indexOf(S.view)+go+VIEWS.length)%VIEWS.length]);   /* 端まで行ったら反対側へ回る */
 },true);
 document.addEventListener('contextmenu',function(e){ if((gest&&gest.go)||Date.now()-gestBlock<400){e.preventDefault();e.stopPropagation();} },true);
 main.addEventListener('keydown',function(e){ if(e.target.id==='npj'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();addProj();} });
