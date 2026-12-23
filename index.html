@@ -367,6 +367,13 @@ li.kidr::before{content:'';position:absolute;left:-12px;top:0;height:50%;width:9
 .cmtadd textarea{flex:1;min-height:0}
 .chip.cmc{background:#eef2ff;color:#3730a3}
 .side .card .rmeta .chip.cmc{display:inline-block}
+.allday>div.adopen{max-height:168px;overflow-y:auto}
+.allday.hid>div{min-height:0;padding:2px 4px;font-size:11px;color:#64748b;text-align:center;cursor:pointer;line-height:16px}
+.allday.hid>div.gut{text-align:left;white-space:nowrap}
+.allday.hid>div.adhid:hover{background:#eef2ff}
+.admore{font-size:11px;color:#4338ca;padding:1px 6px;cursor:pointer;border-radius:4px;background:#eef2ff;text-align:center}
+.admore:hover{background:#e0e7ff}
+.adtg{display:block;margin:4px auto 0;border:1px solid var(--line2);background:#fff;border-radius:4px;font-size:10px;line-height:1;padding:2px 5px;cursor:pointer;color:#475569}
 .chip.nslot{background:#fff7ed;color:#c2410c;outline:1px dashed #ea580c;cursor:pointer}
 .chip.rpt{background:#ecfeff;color:#0e7490}
 .loadbar{font-size:12px;color:#475569;margin:-4px 0 10px}
@@ -722,10 +729,11 @@ table.est tr[data-x]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-var APP_VER='1.24.2';
+var APP_VER='1.25.0';
 var RPT={day:'毎勤務日',week:'毎週','2week':'隔週',month:'毎月'}, NS_DAYS=3;
 
 var CHANGELOG=[
+ ['1.25.0','2026-12-23',['予定表の「終日/〆」の行を見やすく：1日に4件以上あるときは2件＋「＋ほか n 件」にまとめる（押すとすべて表示、左の ▾/▴ でも切り替え。開いたときも高さに上限を付けてスクロール）','「終日/〆」の並びを、期日（〆）→ Outlook の終日予定 → 開始日だけのチケット の順に変更','「終日/〆」の行を隠せるように：行の左の「隠す」で1行分の細い帯になり、各日の件数だけ表示（帯を押すと元に戻る。状態は記憶）']],
  ['1.24.2','2026-12-21',['右ドラッグの画面切り替えを端でつなげた：一覧でさらに右へ動かすと今日に戻る（今日で左へ動かすと一覧へ）']],
  ['1.24.1','2026-12-21',['右ドラッグで画面（タブ）を切り替え：右ボタンを押したまま右へ動かすと次の画面、左へ動かすと前の画面（今日 → ボード → 予定表 → ツリー → 一覧）']],
  ['1.24.0','2026-12-21',['「今日やること」の選び方を変更：開始日が今日なだけでは入れないようにした（期日が今日／リマインド日が来ている／今日の作業枠がある、のどれかで入る）','「📌 今日やる」を追加：作業枠を置かずに今日の欄へ入れたいときの印。今日の欄へドラッグ、右クリック、上の入力欄で「今日」を選んで追加したときに付く（その日だけ有効）']],
@@ -871,7 +879,7 @@ function load(){
   var j=null; try{j=JSON.parse(localStorage.getItem(KEY));}catch(e){}
   if(!j||typeof j!=='object') j={};
   return {tasks:(Array.isArray(j.tasks)?j.tasks:[]).map(norm).filter(Boolean), deleted:(j.deleted&&typeof j.deleted==='object')?j.deleted:{}, meta:normMeta(j.meta),
-    repEx:typeof j.repEx==='string'?j.repEx.slice(0,300):'昼食、昼礼', hideDone:!!j.hideDone, fold:(j.fold&&typeof j.fold==='object')?j.fold:{}, doneDays:Math.max(1,Math.min(Math.round(+j.doneDays)||7,365)),
+    adOpen:!!j.adOpen, adHide:!!j.adHide, repEx:typeof j.repEx==='string'?j.repEx.slice(0,300):'昼食、昼礼', hideDone:!!j.hideDone, fold:(j.fold&&typeof j.fold==='object')?j.fold:{}, doneDays:Math.max(1,Math.min(Math.round(+j.doneDays)||7,365)),
     view:VIEWS.indexOf(j.view)>=0?j.view:'today', weekend:!!j.weekend, showDone:!!j.showDone, swim:j.v132?!!j.swim:true, compact:!!j.compact, unplaced:!!j.unplaced, calMode:(j.calMode==='3'||j.calMode==='1')?j.calMode:'week', calW:Math.max(0,Math.min(+j.calW||0,400)), calH:Math.max(32,Math.min(+j.calH||48,96)), sideW:Math.max(160,Math.min(+j.sideW||270,600)), sideHide:!!j.sideHide, hidePriv:!!j.hidePriv, cfg:normCfg(j.cfg), busyTint:j.busyTint!==false, showOl:j.showOl!==false, lastExport:j.lastExport||null, lastReview:typeof j.lastReview==='string'?j.lastReview:'', syncAt:+j.syncAt||0, loadAt:+j.loadAt||0, delAt:+j.delAt||0};
 }
 var S=load(), weekOff=0, dayOff=0, editing=null, drag=null, calScroll=null, CH={}, IDM={}, UN=[], RE=[], snap='[]', note='', noteT=null, newVer='', rzJust=false;
@@ -956,7 +964,7 @@ function nextWork(ds){var d=pd(ds),i=0; do{d=addD(d,1);i++;}while(S.cfg.days.ind
 function touchMeta(){S.meta.upd=Date.now();}
 function payload(){return {app:'taskkanri',version:3,saved:new Date().toISOString(),tasks:S.tasks,deleted:S.deleted,meta:S.meta};}
 function saveUI(){
-  var o={v132:true,repEx:S.repEx,hideDone:S.hideDone,fold:S.fold,doneDays:S.doneDays,view:S.view,weekend:S.weekend,showDone:S.showDone,swim:S.swim,compact:S.compact,unplaced:S.unplaced,lastReview:S.lastReview,calMode:S.calMode,calW:S.calW,calH:S.calH,sideW:S.sideW,sideHide:S.sideHide,hidePriv:S.hidePriv,cfg:S.cfg,busyTint:S.busyTint,showOl:S.showOl,lastExport:S.lastExport,syncAt:S.syncAt,loadAt:S.loadAt,delAt:S.delAt,
+  var o={v132:true,adOpen:S.adOpen,adHide:S.adHide,repEx:S.repEx,hideDone:S.hideDone,fold:S.fold,doneDays:S.doneDays,view:S.view,weekend:S.weekend,showDone:S.showDone,swim:S.swim,compact:S.compact,unplaced:S.unplaced,lastReview:S.lastReview,calMode:S.calMode,calW:S.calW,calH:S.calH,sideW:S.sideW,sideHide:S.sideHide,hidePriv:S.hidePriv,cfg:S.cfg,busyTint:S.busyTint,showOl:S.showOl,lastExport:S.lastExport,syncAt:S.syncAt,loadAt:S.loadAt,delAt:S.delAt,
     tasks:fh?[]:S.tasks,deleted:fh?{}:S.deleted,meta:fh?newMeta():S.meta};
   try{localStorage.setItem(KEY,JSON.stringify(o));mem.fail=false;}catch(e){mem.fail=true;}
 }
@@ -1684,14 +1692,21 @@ function vCal(){
     sideGroups(pal,placed,td)+'</aside>'+(mob?'':'<div class="split" title="ドラッグで幅を変える"></div>'));
   h+='<div class="calmain" id="calmain">';
   h+='<div class="crow chead" style="'+gc+'"><div></div>'+days.map(function(d){return '<div class="'+(d===td?'isToday':'')+'">'+md(d)+'</div>';}).join('')+'</div>';
-  h+='<div class="crow allday" style="'+gc+'"><div class="gut" style="padding-top:8px">終日/〆</div>'+days.map(function(d){
-    var c=(S.showOl?icsOn(d):[]).filter(function(o){return o.all;}).map(function(o){return '<div class="ad ol'+(o.free?' free':'')+'" data-ol="'+o.k+'" title="Outlook'+(o.free?(o.tent?'（仮の予定）':'（空き時間）'):'')+'：'+esc(o.sum)+(o.loc?'（'+esc(o.loc)+'）':'')+'">📅 '+esc(o.sum)+'</div>';}).join('');
+  /* 終日/〆 の行：期日（〆）→ Outlook の終日予定 → 開始日だけのチケット の順。多い日は AD_MAX 件までにして「＋ほか n 件」でまとめる */
+  var AD_MAX=3, adMore=false, adN=0, adCells=days.map(function(d){
+    var a=[[],[],[]];
+    (S.showOl?icsOn(d):[]).filter(function(o){return o.all;}).forEach(function(o){a[1].push('<div class="ad ol'+(o.free?' free':'')+'" data-ol="'+o.k+'" title="Outlook'+(o.free?(o.tent?'（仮の予定）':'（空き時間）'):'')+'：'+esc(o.sum)+(o.loc?'（'+esc(o.loc)+'）':'')+'">📅 '+esc(o.sum)+'</div>');});
     list.forEach(function(t){
-      if(t.date===d) c+='<div class="ad '+t.status+'" draggable="true" data-id="'+t.id+'" data-act="edit" title="'+esc(t.title)+'">'+(t.due===d?'〆 ':'')+esc(t.title)+'</div>';
-      else if(t.due===d&&t.status!=='done') c+='<div class="ad dueonly" data-id="'+t.id+'" data-act="edit" title="期限：'+esc(t.title)+'">〆 '+esc(t.title)+'</div>';
+      if(t.date===d) a[t.due===d?0:2].push('<div class="ad '+t.status+'" draggable="true" data-id="'+t.id+'" data-act="edit" title="'+esc(t.title)+'">'+(t.due===d?'〆 ':'')+esc(t.title)+'</div>');
+      else if(t.due===d&&t.status!=='done') a[0].push('<div class="ad dueonly" data-id="'+t.id+'" data-act="edit" title="期限：'+esc(t.title)+'">〆 '+esc(t.title)+'</div>');
     });
-    return '<div data-drop="allday" data-d="'+d+'">'+c+'</div>';
-  }).join('')+'</div>';
+    a=a[0].concat(a[1],a[2]); adN+=a.length;
+    if(S.adHide) return '<div data-drop="allday" data-d="'+d+'" class="adhid" data-act="adhide" title="押すと表示。チケットをここへ落とすと、その日が開始日になります">'+(a.length?a.length+' 件':'')+'</div>';
+    var over=a.length-AD_MAX; if(over>0) adMore=true;
+    return '<div data-drop="allday" data-d="'+d+'"'+(S.adOpen?' class="adopen"':'')+'>'+((S.adOpen||over<=0)?a.join(''):a.slice(0,AD_MAX-1).join('')+'<div class="admore" data-act="adopen" title="押すとすべて表示">＋ほか '+(a.length-AD_MAX+1)+' 件</div>')+'</div>';
+  });
+  h+=S.adHide?'<div class="crow allday hid" style="'+gc+'"><div class="gut" data-act="adhide" title="終日/〆 の行を表示する" style="cursor:pointer">▸ 終日</div>'+adCells.join('')+'</div>'
+    :'<div class="crow allday" style="'+gc+'"><div class="gut" style="padding-top:8px">終日/〆<button class="adtg" data-act="adhide" title="この行を隠す">隠す</button>'+((adMore||S.adOpen)?'<button class="adtg" data-act="adopen" title="'+(S.adOpen?'たたむ':'すべて表示')+'">'+(S.adOpen?'▴ 一部':'▾ 全部')+'</button>':'')+'</div>'+adCells.join('')+'</div>';
   h+='<div class="crow" style="'+gc+'"><div class="gut hours">';
   for(i=START;i<END;i++) h+='<div><span>'+i+':00</span></div>';
   h+='</div>'+days.map(function(d){
@@ -2485,6 +2500,8 @@ main.addEventListener('click',function(e){
   if(act==='review'){rvStart();return;}
   if(act==='daily'){daily();return;}
   if(act==='oltog'){S.showOl=!S.showOl;saveUI();render();return;}
+  if(act==='adopen'){S.adOpen=!S.adOpen;saveUI();render();return;}
+  if(act==='adhide'){S.adHide=!S.adHide;saveUI();render();return;}
   if(act==='addproj'){addProj();return;}
   if(act==='foldall'){ var fv=a.getAttribute('data-v')==='1'; [].forEach.call(document.querySelectorAll('.lane h3[data-g]'),function(x){S.fold[x.getAttribute('data-g')]=fv;}); saveUI(); render(); return;}
   if(act==='fold'){ if(e.target.closest('.dd')) return; var fg=a.getAttribute('data-g'); S.fold[fg]=!S.fold[fg]; saveUI(); render(); return;}
